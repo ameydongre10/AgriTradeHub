@@ -18,10 +18,10 @@
         <span></span><span></span><span></span>
       </button>
       <nav class="nav">
-        <a href="index.html">Home</a>
-        <a href="products.html" class="active">Products</a>
-        <a href="mandi-prices.html">Mandi Prices</a>
-        <a href="orders.html">Orders</a>
+        <a href="index.html" data-i18n="nav.home">Home</a>
+        <a href="products.html" class="active" data-i18n="nav.products">Products</a>
+        <a href="mandi-prices.html" data-i18n="nav.mandi">Mandi Prices</a>
+        <a href="orders.html" data-i18n="nav.orders">Orders</a>
         <div class="nav-right">
           <a href="cart.html" class="cart-badge">
             🛒 <span class="cart-count">0</span>
@@ -34,14 +34,14 @@
 
   <section class="section">
     <div class="section-header">
-      <h2>Farm Fresh Products</h2>
-      <p>Discover quality produce directly from farmers across India</p>
+      <h2 data-i18n="products.title">Farm Fresh Products</h2>
+      <p data-i18n="products.subtitle">Discover quality produce directly from farmers across India</p>
     </div>
 
     <div class="filter-bar">
-      <input type="text" id="search-input" placeholder="Search products or farmers...">
+      <input type="text" id="search-input" placeholder="Search products or farmers..." data-i18n-placeholder="products.search">
       <select id="category-filter">
-        <option value="">All Categories</option>
+        <option value="" data-i18n="products.all_categories">All Categories</option>
         <option value="grains">Grains</option>
         <option value="vegetables">Vegetables</option>
         <option value="fruits">Fruits</option>
@@ -84,6 +84,7 @@
     <div class="footer-bottom">&copy; 2024 AgriTradeHub</div>
   </footer>
 
+  <script src="js/i18n.js"></script>
   <script src="js/api.js"></script>
   <script src="js/main.js"></script>
 </body>

@@ -18,10 +18,10 @@
         <span></span><span></span><span></span>
       </button>
       <nav class="nav">
-        <a href="index.html">Home</a>
-        <a href="products.html">Products</a>
-        <a href="mandi-prices.html">Mandi Prices</a>
-        <a href="orders.html">Orders</a>
+        <a href="index.html" data-i18n="nav.home">Home</a>
+        <a href="products.html" data-i18n="nav.products">Products</a>
+        <a href="mandi-prices.html" data-i18n="nav.mandi">Mandi Prices</a>
+        <a href="orders.html" data-i18n="nav.orders">Orders</a>
         <div class="nav-right">
           <a href="cart.html" class="cart-badge">
             🛒 <span class="cart-count">0</span>
@@ -36,40 +36,117 @@
     <div class="dashboard">
       <aside class="dashboard-sidebar">
         <div class="user-info">
-          <div class="user-avatar" id="dash-avatar">RK</div>
-          <div class="user-name" id="dash-name">Rajesh Kumar</div>
-          <div class="user-role">👨‍🌾 Farmer</div>
+          <div class="user-avatar" id="dash-avatar">F</div>
+          <div class="user-name" id="dash-name">Farmer</div>
+          <div class="user-role" id="dash-role">👨‍🌾 Farmer</div>
         </div>
         <nav class="dashboard-nav">
-          <a href="#overview" class="active">📊 Overview</a>
-          <a href="#products">📦 My Products</a>
-          <a href="#orders">📋 Orders</a>
-          <a href="#add-product">➕ Add Product</a>
-          <a href="index.html">🏠 Back to Home</a>
+          <a href="#overview" class="active">📊 <span data-i18n="dash.overview">Overview</span></a>
+          <a href="#products">📦 <span data-i18n="dash.my_products">My Products</span></a>
+          <a href="#add-product">➕ <span data-i18n="dash.add_product">Add Product</span></a>
+          <a href="#orders">📋 <span data-i18n="dash.orders">Orders</span></a>
+          <a href="index.html">🏠 <span data-i18n="dash.back_home">Back to Home</span></a>
         </nav>
       </aside>
       <div class="dashboard-content">
-        <h2>Dashboard Overview</h2>
-        <div class="stats-grid" id="stats-grid"></div>
-
-        <h3 style="margin: 32px 0 16px; color: var(--primary-dark);">My Products</h3>
-        <div style="overflow-x:auto;margin-bottom:32px;">
-          <table class="mandi-table" id="dashboard-products">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Price</th>
-                <th>Stock</th>
-                <th>Rating</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div id="overview">
+          <h2 data-i18n="dash.overview_title">Dashboard Overview</h2>
+          <div class="stats-grid" id="stats-grid"></div>
         </div>
 
-        <h3 style="margin: 32px 0 16px; color: var(--primary-dark);">Recent Orders</h3>
-        <div id="dashboard-orders-list"></div>
+        <div id="add-product" class="product-form-card">
+          <div class="dashboard-section-header" style="margin-top:0;">
+            <h3 id="product-form-title" data-i18n="dash.add_title">Add New Product</h3>
+          </div>
+          <p class="privacy-hint" data-i18n="dash.privacy_note">
+            Only you can view, edit, or delete your private products. Other users cannot access them.
+          </p>
+          <form id="farmer-product-form">
+            <input type="hidden" id="prod-id" value="">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="prod-name" data-i18n="dash.product_name">Product Name</label>
+                <input type="text" id="prod-name" placeholder="e.g. Organic Wheat" required>
+              </div>
+              <div class="form-group">
+                <label for="prod-category" data-i18n="dash.category">Category</label>
+                <select id="prod-category" required>
+                  <option value="grains">Grains</option>
+                  <option value="vegetables">Vegetables</option>
+                  <option value="fruits">Fruits</option>
+                  <option value="spices">Spices</option>
+                  <option value="oils">Oils</option>
+                  <option value="dairy">Dairy</option>
+                  <option value="others">Others</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="prod-price" data-i18n="dash.price">Price (₹)</label>
+                <input type="number" id="prod-price" min="1" step="0.01" placeholder="e.g. 85" required>
+              </div>
+              <div class="form-group">
+                <label for="prod-unit" data-i18n="dash.unit">Unit</label>
+                <select id="prod-unit">
+                  <option value="kg">kg</option>
+                  <option value="litre">litre</option>
+                  <option value="bundle">bundle</option>
+                  <option value="quintal">quintal</option>
+                  <option value="dozen">dozen</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="prod-stock" data-i18n="dash.stock">Stock Quantity</label>
+                <input type="number" id="prod-stock" min="0" step="1" placeholder="e.g. 100" required>
+              </div>
+              <div class="form-group">
+                <label for="prod-visibility" data-i18n="dash.visibility">Visibility / Access</label>
+                <select id="prod-visibility">
+                  <option value="private" selected data-i18n="dash.vis_private">Private (Visible to me only)</option>
+                  <option value="public" data-i18n="dash.vis_public">Public (Visible to everyone)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="prod-image" data-i18n="dash.image_url">Image URL (optional)</label>
+              <input type="url" id="prod-image" placeholder="https://...">
+            </div>
+            <div class="form-group">
+              <label for="prod-desc" data-i18n="dash.description">Description</label>
+              <textarea id="prod-desc" placeholder="Describe quality, harvest location, organic certification..."></textarea>
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary" id="prod-submit-btn" data-i18n="dash.save_product">Save Product</button>
+              <button type="button" class="btn btn-outline" id="prod-cancel-btn" style="display:none;" data-i18n="dash.cancel">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="products">
+          <div class="dashboard-section-header">
+            <h3 data-i18n="dash.my_products">My Products</h3>
+            <a href="#add-product" class="btn btn-primary btn-sm" id="jump-add-product">➕ <span data-i18n="dash.add_product">Add Product</span></a>
+          </div>
+          <div style="overflow-x:auto;margin-bottom:32px;">
+            <table class="mandi-table" id="dashboard-products">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Price</th>
+                  <th>Stock</th>
+                  <th>Visibility</th>
+                  <th>Rating</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="orders">
+          <h3 style="margin: 32px 0 16px; color: var(--primary-dark);" data-i18n="dash.recent_orders">Recent Orders</h3>
+          <div id="dashboard-orders-list"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -94,6 +171,7 @@
     <div class="footer-bottom">&copy; 2024 AgriTradeHub</div>
   </footer>
 
+  <script src="js/i18n.js"></script>
   <script src="js/api.js"></script>
   <script src="js/main.js"></script>
 </body>

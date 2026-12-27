@@ -2,15 +2,28 @@
 function $(sel, ctx = document) { return ctx.querySelector(sel); }
 function $$(sel, ctx = document) { return [...ctx.querySelectorAll(sel)]; }
 
+function t(key, fallback) {
+  return window.I18N ? I18N.t(key, fallback) : (fallback || key);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function showAlert(msg, type = 'success') {
   const existing = $('.alert');
   if (existing) existing.remove();
   const div = document.createElement('div');
   div.className = `alert alert-${type}`;
   div.textContent = msg;
-  const target = $('.form-container') || $('.section') || document.body;
+  const target = $('.dashboard-content') || $('.form-container') || $('.section') || document.body;
   target.prepend(div);
-  setTimeout(() => div.remove(), 4000);
+  setTimeout(() => div.remove(), 4500);
 }
 
 function formatPrice(p) {
@@ -18,8 +31,9 @@ function formatPrice(p) {
 }
 
 function renderStars(rating) {
-  const full = Math.floor(rating);
-  const half = rating % 1 >= 0.5;
+  const r = Number(rating) || 0;
+  const full = Math.floor(r);
+  const half = r % 1 >= 0.5;
   let s = '';
   for (let i = 0; i < full; i++) s += '★';
   if (half) s += '⯪';
@@ -39,22 +53,29 @@ function saveCart(cart) {
 function updateCartBadge() {
   const cart = getCart();
   const count = cart.reduce((s, i) => s + i.qty, 0);
-  $$('.cart-count').forEach(el => el.textContent = count);
+  $$('.cart-count').forEach(el => { el.textContent = count; });
 }
 
 function updateUserUI() {
   const user = API.getUser();
   $$('.auth-buttons').forEach(el => {
     if (user) {
-      el.innerHTML = `<a href="dashboard.html" class="btn btn-outline btn-sm">${user.name}</a>
-                      <button class="btn btn-sm btn-danger" onclick="API.logout()">Logout</button>`;
+      const dashLink = user.role === 'farmer'
+        ? `<a href="dashboard.html" class="btn btn-outline btn-sm">${escapeHtml(user.name)}</a>`
+        : `<span class="btn btn-outline btn-sm" style="cursor:default;">${escapeHtml(user.name)}</span>`;
+      el.innerHTML = `${dashLink}
+                      <button class="btn btn-sm btn-danger" onclick="API.logout()">${escapeHtml(t('nav.logout', 'Logout'))}</button>`;
     } else {
-      el.innerHTML = `<a href="login.html" class="btn btn-outline btn-sm">Login</a>
-                      <a href="register.html" class="btn btn-primary btn-sm">Register</a>`;
+      el.innerHTML = `<a href="login.html" class="btn btn-outline btn-sm">${escapeHtml(t('nav.login', 'Login'))}</a>
+                      <a href="register.html" class="btn btn-primary btn-sm">${escapeHtml(t('nav.register', 'Register'))}</a>`;
     }
   });
   updateCartBadge();
 }
+
+// ===== STATE CACHES =====
+let cachedProducts = [];
+let dashboardProducts = [];
 
 // ===== MOBILE NAV =====
 document.addEventListener('DOMContentLoaded', () => {
@@ -64,47 +85,56 @@ document.addEventListener('DOMContentLoaded', () => {
   if (toggle && nav) {
     toggle.addEventListener('click', () => nav.classList.toggle('open'));
   }
-  // Close nav on link click
-  $$('.nav a').forEach(a => a.addEventListener('click', () => nav.classList.remove('open')));
+  $$('.nav a').forEach(a => a.addEventListener('click', () => nav?.classList.remove('open')));
+
+  window.addEventListener('ath:langchange', () => {
+    updateUserUI();
+    const page = document.body.dataset.page;
+    if (page === 'products' && cachedProducts.length) renderProducts(cachedProducts);
+    if (page === 'dashboard') {
+      const formId = $('#prod-id')?.value;
+      const titleEl = $('#product-form-title');
+      const submitEl = $('#prod-submit-btn');
+      if (titleEl) titleEl.textContent = formId ? t('dash.edit_title', 'Edit Product') : t('dash.add_title', 'Add New Product');
+      if (submitEl) submitEl.textContent = formId ? t('dash.update_product', 'Update Product') : t('dash.save_product', 'Save Product');
+    }
+  });
 });
 
 // ===== HOME PAGE =====
-function initHome() {
-  renderFeaturedProducts();
-  renderMandiPreview();
+async function initHome() {
+  await Promise.all([renderFeaturedProducts(), renderMandiPreview()]);
   setupTestimonials();
 }
 
-function renderFeaturedProducts() {
+async function renderFeaturedProducts() {
   const grid = $('#featured-products .grid');
   if (!grid) return;
-  grid.innerHTML = MOCK.products.slice(0, 4).map(p => `
-    <div class="card product-card" onclick="viewProduct(${p.id})">
-      <img src="${p.image}" alt="${p.name}" class="card-img" loading="lazy">
-      <div class="card-body">
-        <div class="card-meta">
-          <span>👨‍🌾 ${p.farmer}</span>
-          <span class="rating">${renderStars(p.rating)} (${p.reviews})</span>
-        </div>
-        <h3 class="card-title">${p.name}</h3>
-        <div class="card-footer">
-          <span class="card-price">${formatPrice(p.price)}/${p.unit}</span>
-          <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${p.id})">Add to Cart</button>
-        </div>
-      </div>
-    </div>
-  `).join('');
+  let products = [];
+  try {
+    products = await API.getProducts();
+  } catch {
+    products = MOCK.products;
+  }
+  cachedProducts = products;
+  grid.innerHTML = products.slice(0, 4).map(p => productCardHtml(p)).join('');
 }
 
-function renderMandiPreview() {
+async function renderMandiPreview() {
   const tbody = $('#mandi-preview tbody');
   if (!tbody) return;
-  tbody.innerHTML = MOCK.mandiPrices.slice(0, 5).map(m => {
+  let prices = [];
+  try {
+    prices = await API.getMandiPrices();
+  } catch {
+    prices = MOCK.mandiPrices;
+  }
+  tbody.innerHTML = prices.slice(0, 5).map(m => {
     const trendClass = m.trend === 'up' ? 'price-up' : m.trend === 'down' ? 'price-down' : 'price-stable';
     const arrow = m.trend === 'up' ? '▲' : m.trend === 'down' ? '▼' : '◆';
     return `<tr>
-      <td>${m.commodity}</td>
-      <td>${m.market}</td>
+      <td>${escapeHtml(m.commodity)}</td>
+      <td>${escapeHtml(m.market)}</td>
       <td>${formatPrice(m.minPrice)}</td>
       <td>${formatPrice(m.maxPrice)}</td>
       <td class="${trendClass}">${formatPrice(m.modalPrice)} <small>${arrow}</small></td>
@@ -120,14 +150,38 @@ function setupTestimonials() {
     { name: 'Priya Sharma', role: 'Customer, Delhi', text: 'Fresh farm produce delivered to my doorstep. Amazing quality and prices!', icon: '👩‍💼' },
     { name: 'Amit Singh', role: 'Farmer, Maharashtra', text: 'The mandi price feature helps me decide when and where to sell. Very useful!', icon: '👨‍🌾' }
   ];
-  container.innerHTML = testimonials.map(t => `
+  container.innerHTML = testimonials.map(item => `
     <div class="feature-card">
-      <div class="feature-icon">${t.icon}</div>
-      <h3>${t.name}</h3>
-      <p style="font-size:0.85rem;color:#888;margin-bottom:8px">${t.role}</p>
-      <p>"${t.text}"</p>
+      <div class="feature-icon">${item.icon}</div>
+      <h3>${escapeHtml(item.name)}</h3>
+      <p style="font-size:0.85rem;color:#888;margin-bottom:8px">${escapeHtml(item.role)}</p>
+      <p>"${escapeHtml(item.text)}"</p>
     </div>
   `).join('');
+}
+
+function productCardHtml(p, includeDesc = false) {
+  const privateBadge = p.visibility === 'private'
+    ? `<span class="visibility-badge vis-private" style="margin-bottom:8px;">🔒 ${escapeHtml(t('products.private_badge', 'Private (Only Me)'))}</span>`
+    : '';
+  return `
+    <div class="card product-card" onclick="viewProduct(${p.id})">
+      <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" class="card-img" loading="lazy">
+      <div class="card-body">
+        ${privateBadge}
+        <div class="card-meta">
+          <span>👨‍🌾 ${escapeHtml(p.farmer)}</span>
+          <span class="rating">${renderStars(p.rating)} (${Number(p.reviews) || 0})</span>
+        </div>
+        <h3 class="card-title">${escapeHtml(p.name)}</h3>
+        ${includeDesc ? `<p class="card-text">${escapeHtml((p.description || '').slice(0, 60))}...</p>` : ''}
+        <div class="card-footer">
+          <span class="card-price">${formatPrice(p.price)}/${escapeHtml(p.unit)}</span>
+          <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${p.id})">${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function viewProduct(id) {
@@ -135,41 +189,51 @@ function viewProduct(id) {
 }
 
 // ===== PRODUCT LISTING =====
-function initProducts() {
+async function initProducts() {
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
   if (id) {
-    showProductDetail(parseInt(id));
+    await showProductDetail(parseInt(id, 10));
     return;
   }
-  renderProducts(MOCK.products);
+  await loadAndRenderProducts();
   setupProductFilters();
+}
+
+async function loadAndRenderProducts(filters = {}) {
+  const grid = $('#product-grid');
+  if (!grid) return;
+  grid.innerHTML = `<div class="loading"><div class="spinner"></div><p>Loading products...</p></div>`;
+  try {
+    cachedProducts = await API.getProducts(filters);
+  } catch {
+    cachedProducts = filterMockProducts(filters);
+  }
+  renderProducts(cachedProducts);
+}
+
+function filterMockProducts({ q = '', category = '', sort = '' } = {}) {
+  let list = [...MOCK.products];
+  if (q) {
+    const needle = q.toLowerCase();
+    list = list.filter(p => p.name.toLowerCase().includes(needle) || p.farmer.toLowerCase().includes(needle));
+  }
+  if (category) list = list.filter(p => p.category === category);
+  if (sort === 'price-low') list.sort((a, b) => a.price - b.price);
+  else if (sort === 'price-high') list.sort((a, b) => b.price - a.price);
+  else if (sort === 'rating') list.sort((a, b) => b.rating - a.rating);
+  else if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+  return list;
 }
 
 function renderProducts(products) {
   const grid = $('#product-grid');
   if (!grid) return;
-  if (products.length === 0) {
+  if (!products.length) {
     grid.innerHTML = `<div class="empty-state"><div class="empty-icon">📦</div><h3>No products found</h3><p>Try adjusting your search or filters</p></div>`;
     return;
   }
-  grid.innerHTML = products.map(p => `
-    <div class="card product-card" onclick="viewProduct(${p.id})">
-      <img src="${p.image}" alt="${p.name}" class="card-img" loading="lazy">
-      <div class="card-body">
-        <div class="card-meta">
-          <span>👨‍🌾 ${p.farmer}</span>
-          <span class="rating">${renderStars(p.rating)} (${p.reviews})</span>
-        </div>
-        <h3 class="card-title">${p.name}</h3>
-        <p class="card-text">${p.description.slice(0, 60)}...</p>
-        <div class="card-footer">
-          <span class="card-price">${formatPrice(p.price)}/${p.unit}</span>
-          <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${p.id})">Add to Cart</button>
-        </div>
-      </div>
-    </div>
-  `).join('');
+  grid.innerHTML = products.map(p => productCardHtml(p, true)).join('');
 }
 
 function setupProductFilters() {
@@ -178,56 +242,87 @@ function setupProductFilters() {
   const sort = $('#sort-filter');
   if (!search || !category || !sort) return;
 
-  function filterProducts() {
-    let filtered = [...MOCK.products];
-    const q = search.value.toLowerCase();
-    const cat = category.value;
-    const s = sort.value;
+  const trigger = () => {
+    loadAndRenderProducts({
+      q: search.value.trim(),
+      category: category.value,
+      sort: sort.value
+    });
+  };
 
-    if (q) filtered = filtered.filter(p =>
-      p.name.toLowerCase().includes(q) || p.farmer.toLowerCase().includes(q)
-    );
-    if (cat) filtered = filtered.filter(p => p.category === cat);
-    if (s === 'price-low') filtered.sort((a, b) => a.price - b.price);
-    else if (s === 'price-high') filtered.sort((a, b) => b.price - a.price);
-    else if (s === 'rating') filtered.sort((a, b) => b.rating - a.rating);
-    else if (s === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name));
-
-    renderProducts(filtered);
-  }
-
-  search.addEventListener('input', filterProducts);
-  category.addEventListener('change', filterProducts);
-  sort.addEventListener('change', filterProducts);
+  search.addEventListener('input', trigger);
+  category.addEventListener('change', trigger);
+  sort.addEventListener('change', trigger);
 }
 
-function showProductDetail(id) {
-  const p = MOCK.products.find(x => x.id === id);
+async function showProductDetail(id) {
   const container = $('#product-grid');
-  if (!p || !container) return;
+  if (!container) return;
 
+  let p = null;
+  let reviews = [];
+  try {
+    p = await API.getProduct(id);
+    reviews = await API.getReviews(id);
+  } catch (err) {
+    if (err.status === 403 || err.status === 404) {
+      container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Access Restricted</h3><p>${escapeHtml(err.message)}</p><a href="products.html" class="btn btn-primary" style="margin-top:16px;">Back to Products</a></div>`;
+      return;
+    }
+    p = MOCK.products.find(x => x.id === id);
+  }
+
+  if (!p) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">📦</div><h3>Product not found</h3><a href="products.html" class="btn btn-primary" style="margin-top:16px;">Back to Products</a></div>`;
+    return;
+  }
+
+  cachedProducts = [p];
   document.title = `${p.name} - AgriTradeHub`;
+  const privateNotice = p.visibility === 'private'
+    ? `<span class="visibility-badge vis-private" style="margin-bottom:10px;">🔒 Private — Visible to you only</span>`
+    : '';
+
   container.innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;background:var(--bg-white);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;background:var(--bg-white);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);grid-column:1 / -1;">
       <div>
-        <img src="${p.image}" alt="${p.name}" style="width:100%;border-radius:var(--radius-sm);max-height:400px;object-fit:cover;">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" style="width:100%;border-radius:var(--radius-sm);max-height:400px;object-fit:cover;">
       </div>
       <div>
-        <h1 style="font-size:1.8rem;color:var(--primary-dark);margin-bottom:8px;">${p.name}</h1>
+        ${privateNotice}
+        <h1 style="font-size:1.8rem;color:var(--primary-dark);margin-bottom:8px;">${escapeHtml(p.name)}</h1>
         <div class="card-meta" style="margin-bottom:12px">
-          <span>👨‍🌾 ${p.farmer}</span>
-          <span class="rating">${renderStars(p.rating)} (${p.reviews} reviews)</span>
+          <span>👨‍🌾 ${escapeHtml(p.farmer)}</span>
+          <span class="rating">${renderStars(p.rating)} (${Number(p.reviews) || 0} reviews)</span>
         </div>
-        <p style="margin-bottom:16px;color:var(--text-light);">${p.description}</p>
-        <div style="font-size:2rem;font-weight:700;color:var(--primary);margin-bottom:20px;">${formatPrice(p.price)}/${p.unit}</div>
-        <div style="margin-bottom:20px;color:var(--text-light);">📦 Stock: ${p.stock} ${p.unit}</div>
+        <p style="margin-bottom:16px;color:var(--text-light);">${escapeHtml(p.description)}</p>
+        <div style="font-size:2rem;font-weight:700;color:var(--primary);margin-bottom:20px;">${formatPrice(p.price)}/${escapeHtml(p.unit)}</div>
+        <div style="margin-bottom:20px;color:var(--text-light);">📦 Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-lg" onclick="addToCart(${p.id})">🛒 Add to Cart</button>
+          <button class="btn btn-primary btn-lg" onclick="addToCart(${p.id})">🛒 ${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>
           <a href="products.html" class="btn btn-outline btn-lg">← Back to Products</a>
         </div>
         <div style="margin-top:24px;">
           <h3 style="margin-bottom:12px;color:var(--primary-dark);">Customer Reviews</h3>
           <div id="product-reviews"></div>
+          ${API.isAuthenticated() ? `
+            <form id="review-form" style="margin-top:16px;">
+              <div class="form-group">
+                <label for="review-rating">Your Rating</label>
+                <select id="review-rating">
+                  <option value="5">5 ★ - Excellent</option>
+                  <option value="4">4 ★ - Good</option>
+                  <option value="3">3 ★ - Average</option>
+                  <option value="2">2 ★ - Poor</option>
+                  <option value="1">1 ★ - Very Poor</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <textarea id="review-text" placeholder="Write your review..." required></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Submit Review</button>
+            </form>
+          ` : ''}
         </div>
       </div>
     </div>
@@ -235,56 +330,96 @@ function showProductDetail(id) {
 
   const reviewsContainer = $('#product-reviews');
   if (reviewsContainer) {
-    reviewsContainer.innerHTML = MOCK.reviews.map(r => `
-      <div class="review-card">
-        <div class="review-header">
-          <span class="review-author">${r.author}</span>
-          <span class="review-date">${r.date}</span>
-        </div>
-        <div class="rating" style="margin-bottom:4px;">${renderStars(r.rating)}</div>
-        <p class="review-text">${r.text}</p>
-      </div>
-    `).join('');
+    reviewsContainer.innerHTML = reviews.length
+      ? reviews.map(r => `
+          <div class="review-card">
+            <div class="review-header">
+              <span class="review-author">${escapeHtml(r.author)}</span>
+              <span class="review-date">${escapeHtml(r.date)}</span>
+            </div>
+            <div class="rating" style="margin-bottom:4px;">${renderStars(r.rating)}</div>
+            <p class="review-text">${escapeHtml(r.text)}</p>
+          </div>
+        `).join('')
+      : '<p style="color:var(--text-light);font-size:0.9rem;">No reviews yet.</p>';
+  }
+
+  const reviewForm = $('#review-form');
+  if (reviewForm) {
+    reviewForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        await API.addReview(p.id, {
+          rating: Number($('#review-rating').value),
+          text: $('#review-text').value.trim()
+        });
+        showAlert('Review submitted!', 'success');
+        await showProductDetail(p.id);
+      } catch (err) {
+        showAlert(err.message || 'Failed to add review', 'error');
+      }
+    });
   }
 }
 
 // ===== CART =====
-function initCart() {
-  renderCart();
+async function initCart() {
+  await renderCart();
 }
 
-function renderCart() {
+async function renderCart() {
   const container = $('#cart-items');
   const summary = $('#cart-summary');
   if (!container) return;
 
-  const cart = getCart();
+  let cart = getCart();
+  if (API.isAuthenticated()) {
+    try {
+      const serverCart = await API.getCart();
+      if (serverCart.length > 0) {
+        cart = serverCart.map(i => ({ id: i.productId || i.id, qty: i.qty || i.quantity, product: i }));
+        localStorage.setItem('ath_cart', JSON.stringify(cart.map(c => ({ id: c.id, qty: c.qty }))));
+        updateCartBadge();
+      }
+    } catch {
+      // keep local cart if offline
+    }
+  }
+
   if (cart.length === 0) {
     container.innerHTML = `<div class="empty-state"><div class="empty-icon">🛒</div><h3>Your cart is empty</h3><p>Browse products and add items to your cart</p><a href="products.html" class="btn btn-primary" style="margin-top:16px;">Browse Products</a></div>`;
     if (summary) summary.innerHTML = '';
     return;
   }
 
+  if (!cachedProducts.length) {
+    try {
+      cachedProducts = await API.getProducts();
+    } catch {
+      cachedProducts = MOCK.products;
+    }
+  }
+
   let subtotal = 0;
   container.innerHTML = cart.map(item => {
-    const p = MOCK.products.find(x => x.id === item.id);
+    const p = item.product || cachedProducts.find(x => Number(x.id) === Number(item.id));
     if (!p) return '';
-    const total = p.price * item.qty;
+    const total = Number(p.price) * Number(item.qty);
     subtotal += total;
     return `
       <div class="cart-item">
-        <img src="${p.image}" alt="${p.name}">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}">
         <div class="cart-item-info">
-          <h4>${p.name}</h4>
-          <p>${formatPrice(p.price)}/${p.unit}</p>
+          <h4>${escapeHtml(p.name)}</h4>
+          <p>${formatPrice(p.price)}/${escapeHtml(p.unit)}</p>
         </div>
         <div class="cart-item-qty">
-          <button onclick="updateCartQty(${p.id}, -1)">−</button>
+          <button onclick="updateCartQty(${item.id}, -1)">−</button>
           <span>${item.qty}</span>
-          <button onclick="updateCartQty(${p.id}, 1)">+</button>
+          <button onclick="updateCartQty(${item.id}, 1)">+</button>
         </div>
         <div class="cart-item-price">${formatPrice(total)}</div>
-        <button class="btn btn-danger btn-sm" onclick="removeFromCart(${p.id})">✕</button>
+        <button class="btn btn-danger btn-sm" onclick="removeFromCart(${item.id})">✕</button>
       </div>
     `;
   }).join('');
@@ -303,87 +438,118 @@ function renderCart() {
   }
 }
 
-function addToCart(productId) {
+async function addToCart(productId) {
   let cart = getCart();
-  const existing = cart.find(i => i.id === productId);
+  const existing = cart.find(i => Number(i.id) === Number(productId));
   if (existing) existing.qty += 1;
-  else cart.push({ id: productId, qty: 1 });
+  else cart.push({ id: Number(productId), qty: 1 });
   saveCart(cart);
+
+  if (API.isAuthenticated()) {
+    try {
+      await API.addToCart(productId, 1);
+    } catch (err) {
+      showAlert(err.message || 'Could not add item to cart', 'error');
+      return;
+    }
+  }
   showAlert('Item added to cart!', 'success');
-  renderCart();
+  if (document.body.dataset.page === 'cart') await renderCart();
 }
 
-function updateCartQty(productId, delta) {
+async function updateCartQty(productId, delta) {
   let cart = getCart();
-  const item = cart.find(i => i.id === productId);
+  const item = cart.find(i => Number(i.id) === Number(productId));
   if (!item) return;
   item.qty += delta;
-  if (item.qty <= 0) cart = cart.filter(i => i.id !== productId);
+  if (item.qty <= 0) cart = cart.filter(i => Number(i.id) !== Number(productId));
   saveCart(cart);
-  renderCart();
+  if (API.isAuthenticated()) {
+    try {
+      await API.updateCartItem(productId, item.qty > 0 ? item.qty : 0);
+    } catch {
+      // ignore if offline
+    }
+  }
+  await renderCart();
 }
 
-function removeFromCart(productId) {
-  let cart = getCart().filter(i => i.id !== productId);
+async function removeFromCart(productId) {
+  const cart = getCart().filter(i => Number(i.id) !== Number(productId));
   saveCart(cart);
-  renderCart();
+  if (API.isAuthenticated()) {
+    try {
+      await API.removeFromCart(productId);
+    } catch {
+      // ignore if offline
+    }
+  }
+  await renderCart();
 }
 
 async function checkout() {
   const user = API.getUser();
   if (!user) {
     showAlert('Please login to checkout', 'error');
-    setTimeout(() => window.location.href = 'login.html', 1500);
+    setTimeout(() => { window.location.href = 'login.html'; }, 1200);
     return;
   }
   const cart = getCart();
   if (cart.length === 0) return;
 
-  const items = cart.map(i => {
-    const p = MOCK.products.find(x => x.id === i.id);
-    return { name: p?.name || 'Product', qty: i.qty, price: p?.price || 0 };
-  });
-  const total = items.reduce((s, i) => s + i.price * i.qty, 0);
-
+  const items = cart.map(i => ({ productId: i.id, qty: i.qty }));
   try {
-    await API.placeOrder({ items, total });
+    await API.placeOrder({ items });
+    localStorage.removeItem('ath_cart');
+    updateCartBadge();
     showAlert('Order placed successfully! 🎉', 'success');
-  } catch {
-    showAlert('Order placed successfully (offline)! 🎉', 'success');
+    setTimeout(() => { window.location.href = 'orders.html'; }, 1200);
+  } catch (err) {
+    showAlert(err.message || 'Checkout failed. Please check your connection.', 'error');
   }
-  localStorage.removeItem('ath_cart');
-  updateCartBadge();
-  setTimeout(() => window.location.href = 'orders.html', 1500);
 }
 
 // ===== ORDERS =====
-function initOrders() {
-  renderOrders();
+async function initOrders() {
+  await renderOrders();
 }
 
-function renderOrders() {
+async function renderOrders() {
   const container = $('#orders-list');
   if (!container) return;
 
-  if (MOCK.orders.length === 0) {
+  if (!API.isAuthenticated()) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Login Required</h3><p>Please login to view your orders</p><a href="login.html" class="btn btn-primary" style="margin-top:16px;">Login</a></div>`;
+    return;
+  }
+
+  let orders = [];
+  try {
+    orders = await API.getOrders();
+  } catch (err) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">⚠️</div><h3>Could not load orders</h3><p>${escapeHtml(err.message)}</p></div>`;
+    return;
+  }
+
+  if (orders.length === 0) {
     container.innerHTML = `<div class="empty-state"><div class="empty-icon">📋</div><h3>No orders yet</h3><p>Start shopping to see your orders here</p><a href="products.html" class="btn btn-primary" style="margin-top:16px;">Browse Products</a></div>`;
     return;
   }
 
-  container.innerHTML = MOCK.orders.map(o => `
+  container.innerHTML = orders.map(o => `
     <div class="order-card">
       <div class="order-header">
         <div>
-          <span class="order-id">${o.id}</span>
-          <span style="margin-left:12px;font-size:0.9rem;color:var(--text-light);">${o.date}</span>
+          <span class="order-id">${escapeHtml(o.id)}</span>
+          <span style="margin-left:12px;font-size:0.9rem;color:var(--text-light);">${escapeHtml(o.date)}</span>
         </div>
-        <span class="order-status status-${o.status}">${o.status.charAt(0).toUpperCase() + o.status.slice(1)}</span>
+        <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status.charAt(0).toUpperCase() + o.status.slice(1))}</span>
       </div>
       <div class="order-items">
         ${o.items.map(i => `
           <div class="order-item">
-            <span>${i.name} × ${i.qty}</span>
-            <span>${formatPrice(i.price * i.qty)}</span>
+            <span>${escapeHtml(i.name)} × ${Number(i.qty)}</span>
+            <span>${formatPrice(Number(i.price) * Number(i.qty))}</span>
           </div>
         `).join('')}
       </div>
@@ -398,24 +564,18 @@ function initAuth() {
   const registerForm = $('#register-form');
 
   if (loginForm) {
-    loginForm.addEventListener('submit', async (e) => {
+    loginForm.addEventListener('submit', async e => {
       e.preventDefault();
-      const email = $('#login-email').value;
+      const email = $('#login-email').value.trim();
       const password = $('#login-password').value;
       try {
-        await API.login(email, password);
+        const user = await API.login(email, password);
         showAlert('Login successful!', 'success');
-        setTimeout(() => window.location.href = 'index.html', 1000);
+        setTimeout(() => {
+          window.location.href = user.role === 'farmer' ? 'dashboard.html' : 'index.html';
+        }, 800);
       } catch (err) {
-        // Use mock login for demo
-        const user = MOCK.users.find(u => u.email === email);
-        if (user) {
-          API.setAuth('mock-token-' + user.id, user);
-          showAlert('Login successful!', 'success');
-          setTimeout(() => window.location.href = 'index.html', 1000);
-        } else {
-          showAlert('Invalid email or password', 'error');
-        }
+        showAlert(err.message || 'Invalid email or password', 'error');
       }
     });
   }
@@ -429,106 +589,312 @@ function initAuth() {
       });
     });
 
-    registerForm.addEventListener('submit', async (e) => {
+    registerForm.addEventListener('submit', async e => {
       e.preventDefault();
-      const name = $('#reg-name').value;
-      const email = $('#reg-email').value;
+      const name = $('#reg-name').value.trim();
+      const email = $('#reg-email').value.trim();
       const password = $('#reg-password').value;
+      const phone = $('#reg-phone')?.value.trim() || '';
       const role = $('.role-toggle .active')?.dataset?.role || 'customer';
       try {
-        await API.register({ name, email, password, role });
+        const user = await API.register({ name, email, password, role, phone });
         showAlert('Registration successful!', 'success');
-        setTimeout(() => window.location.href = 'index.html', 1000);
+        setTimeout(() => {
+          window.location.href = user.role === 'farmer' ? 'dashboard.html' : 'index.html';
+        }, 800);
       } catch (err) {
-        // Mock registration
-        API.setAuth('mock-token-new', { id: Date.now(), name, email, role, avatar: name.split(' ').map(n => n[0]).join('') });
-        showAlert('Registration successful!', 'success');
-        setTimeout(() => window.location.href = 'index.html', 1000);
+        showAlert(err.message || 'Registration failed', 'error');
       }
     });
   }
 }
 
 // ===== DASHBOARD =====
-function initDashboard() {
+async function initDashboard() {
   const user = API.getUser();
-  if (!user || user.role !== 'farmer') {
-    const content = $('.dashboard-content');
+  const content = $('.dashboard-content');
+  if (!user || !API.isAuthenticated() || user.role !== 'farmer') {
     if (content) {
-      content.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Farmer Dashboard</h3><p>Please login as a farmer to access the dashboard</p><a href="login.html" class="btn btn-primary" style="margin-top:16px;">Login as Farmer</a></div>`;
+      content.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Farmer Dashboard</h3><p>Please login with a Farmer account to add and manage your own products</p><a href="login.html" class="btn btn-primary" style="margin-top:16px;">Login as Farmer</a></div>`;
     }
     return;
   }
 
-  renderDashboardStats();
-  renderDashboardProducts();
-  renderDashboardOrders();
+  const avatarEl = $('#dash-avatar');
+  const nameEl = $('#dash-name');
+  if (avatarEl) avatarEl.textContent = user.avatar || user.name.slice(0, 2).toUpperCase();
+  if (nameEl) nameEl.textContent = user.name;
+
+  setupDashboardNav();
+  setupFarmerProductForm();
+  await refreshDashboard();
 }
 
-function renderDashboardStats() {
+function setupDashboardNav() {
+  const links = $$('.dashboard-nav a[href^="#"]');
+  links.forEach(link => {
+    link.addEventListener('click', () => {
+      links.forEach(l => l.classList.remove('active'));
+      link.classList.add('active');
+      if (link.getAttribute('href') === '#add-product') {
+        $('#prod-name')?.focus();
+      }
+    });
+  });
+
+  const jumpAdd = $('#jump-add-product');
+  if (jumpAdd) {
+    jumpAdd.addEventListener('click', () => {
+      resetFarmerProductForm();
+      setTimeout(() => $('#prod-name')?.focus(), 100);
+    });
+  }
+}
+
+function setupFarmerProductForm() {
+  const form = $('#farmer-product-form');
+  const cancelBtn = $('#prod-cancel-btn');
+  if (!form) return;
+
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', resetFarmerProductForm);
+  }
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = $('#prod-id').value;
+    const payload = {
+      name: $('#prod-name').value.trim(),
+      category: $('#prod-category').value,
+      price: Number($('#prod-price').value),
+      unit: $('#prod-unit').value,
+      stock: Number($('#prod-stock').value),
+      visibility: $('#prod-visibility').value,
+      image: $('#prod-image').value.trim(),
+      description: $('#prod-desc').value.trim()
+    };
+
+    try {
+      if (id) {
+        await API.updateProduct(id, payload);
+        showAlert('Product updated!', 'success');
+      } else {
+        await API.createProduct(payload);
+        showAlert(
+          payload.visibility === 'private'
+            ? 'Private product added! Only you can view or manage it.'
+            : 'Public product added to the marketplace!',
+          'success'
+        );
+      }
+      resetFarmerProductForm();
+      await refreshDashboard();
+    } catch (err) {
+      if (err.status === 401) {
+        API.clearAuth();
+        showAlert('Session expired. Please login again.', 'error');
+        setTimeout(() => { window.location.href = 'login.html'; }, 1200);
+        return;
+      }
+      showAlert(err.message || 'Failed to save product', 'error');
+    }
+  });
+}
+
+function resetFarmerProductForm() {
+  const form = $('#farmer-product-form');
+  if (!form) return;
+  form.reset();
+  $('#prod-id').value = '';
+  $('#prod-visibility').value = 'private';
+  $('#product-form-title').textContent = t('dash.add_title', 'Add New Product');
+  $('#prod-submit-btn').textContent = t('dash.save_product', 'Save Product');
+  $('#prod-cancel-btn').style.display = 'none';
+}
+
+function editFarmerProduct(id) {
+  const p = dashboardProducts.find(item => Number(item.id) === Number(id));
+  if (!p) return;
+  $('#prod-id').value = p.id;
+  $('#prod-name').value = p.name;
+  $('#prod-category').value = p.category;
+  $('#prod-price').value = p.price;
+  $('#prod-unit').value = p.unit;
+  $('#prod-stock').value = p.stock;
+  $('#prod-visibility').value = p.visibility || 'private';
+  $('#prod-image').value = p.image || '';
+  $('#prod-desc').value = p.description || '';
+  $('#product-form-title').textContent = t('dash.edit_title', 'Edit Product');
+  $('#prod-submit-btn').textContent = t('dash.update_product', 'Update Product');
+  $('#prod-cancel-btn').style.display = 'inline-flex';
+  $('#add-product')?.scrollIntoView({ behavior: 'smooth' });
+  $('#prod-name')?.focus();
+}
+
+async function toggleProductVisibility(id) {
+  const p = dashboardProducts.find(item => Number(item.id) === Number(id));
+  if (!p) return;
+  const nextVis = p.visibility === 'private' ? 'public' : 'private';
+  try {
+    await API.updateProduct(id, { ...p, visibility: nextVis });
+    showAlert(
+      nextVis === 'private'
+        ? `"${p.name}" is now Private (visible only to you).`
+        : `"${p.name}" is now Public (visible to everyone).`,
+      'success'
+    );
+    await refreshDashboard();
+  } catch (err) {
+    showAlert(err.message || 'Failed to update visibility', 'error');
+  }
+}
+
+async function deleteFarmerProduct(id) {
+  const p = dashboardProducts.find(item => Number(item.id) === Number(id));
+  if (!p) return;
+  try {
+    await API.deleteProduct(id);
+    showAlert(`Deleted "${p.name}".`, 'success');
+    await refreshDashboard();
+  } catch (err) {
+    showAlert(err.message || 'Failed to delete product', 'error');
+  }
+}
+
+async function updateFarmerOrderStatus(orderId, status) {
+  try {
+    await API.updateOrderStatus(orderId, status);
+    showAlert(`Order ${orderId} marked as ${status}.`, 'success');
+    await refreshDashboard();
+  } catch (err) {
+    showAlert(err.message || 'Failed to update order status', 'error');
+  }
+}
+
+async function refreshDashboard() {
+  try {
+    const [stats, products, orders] = await Promise.all([
+      API.getDashboardStats(),
+      API.getMyProducts(),
+      API.getMyOrders()
+    ]);
+    dashboardProducts = products;
+    renderDashboardStats(stats);
+    renderDashboardProducts(products);
+    renderDashboardOrders(orders);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) {
+      API.clearAuth();
+      window.location.href = 'login.html';
+      return;
+    }
+    showAlert(`Cannot reach backend API (${API.BASE}): ${err.message}`, 'error');
+  }
+}
+
+function renderDashboardStats(s) {
   const grid = $('#stats-grid');
-  if (!grid) return;
-  const s = MOCK.dashboardStats;
+  if (!grid || !s) return;
   grid.innerHTML = `
-    <div class="stat-card"><div class="stat-number">${s.totalProducts}</div><div class="stat-label">Total Products</div></div>
+    <div class="stat-card"><div class="stat-number">${s.totalProducts}</div><div class="stat-label">My Products</div></div>
+    <div class="stat-card"><div class="stat-number">${s.privateProducts ?? 0}</div><div class="stat-label">Private (Only Me)</div></div>
     <div class="stat-card"><div class="stat-number">${s.totalOrders}</div><div class="stat-label">Total Orders</div></div>
     <div class="stat-card"><div class="stat-number">${formatPrice(s.totalRevenue)}</div><div class="stat-label">Total Revenue</div></div>
     <div class="stat-card"><div class="stat-number">${s.avgRating} ★</div><div class="stat-label">Average Rating</div></div>
     <div class="stat-card"><div class="stat-number">${s.pendingOrders}</div><div class="stat-label">Pending Orders</div></div>
-    <div class="stat-card"><div class="stat-number">${s.recentOrders}</div><div class="stat-label">This Month</div></div>
   `;
 }
 
-function renderDashboardProducts() {
+function renderDashboardProducts(products) {
   const tbody = $('#dashboard-products tbody');
   if (!tbody) return;
-  const products = MOCK.products.slice(0, 5);
-  tbody.innerHTML = products.map(p => `
-    <tr>
-      <td>${p.name}</td>
-      <td>${formatPrice(p.price)}/${p.unit}</td>
-      <td>${p.stock}</td>
-      <td>${p.rating} ★</td>
-      <td>
-        <button class="btn btn-primary btn-sm">Edit</button>
-        <button class="btn btn-danger btn-sm">Delete</button>
-      </td>
-    </tr>
-  `).join('');
+  if (!products.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px;">You haven't added any products yet. Use the "Add New Product" form above.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = products.map(p => {
+    const isPrivate = p.visibility !== 'public';
+    const visBadge = isPrivate
+      ? `<span class="visibility-badge vis-private">🔒 Only Me</span>`
+      : `<span class="visibility-badge vis-public">🌐 Public</span>`;
+    return `
+      <tr>
+        <td>${escapeHtml(p.name)}</td>
+        <td>${formatPrice(p.price)}/${escapeHtml(p.unit)}</td>
+        <td>${Number(p.stock)}</td>
+        <td>${visBadge}</td>
+        <td>${Number(p.rating) || 0} ★</td>
+        <td style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="toggleProductVisibility(${p.id})">${isPrivate ? 'Make Public' : 'Make Private'}</button>
+          <button class="btn btn-primary btn-sm" onclick="editFarmerProduct(${p.id})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteFarmerProduct(${p.id})">Delete</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
-function renderDashboardOrders() {
+function renderDashboardOrders(orders) {
   const container = $('#dashboard-orders-list');
   if (!container) return;
-  container.innerHTML = MOCK.orders.map(o => `
+  if (!orders.length) {
+    container.innerHTML = `<div class="empty-state" style="padding:24px;"><p>No incoming orders for your products yet.</p></div>`;
+    return;
+  }
+  container.innerHTML = orders.map(o => `
     <div class="order-card" style="margin-bottom:12px;">
       <div class="order-header">
-        <span class="order-id">${o.id}</span>
-        <span class="order-status status-${o.status}">${o.status}</span>
+        <div>
+          <span class="order-id">${escapeHtml(o.id)}</span>
+          <span style="margin-left:10px;font-size:0.85rem;color:var(--text-light);">${escapeHtml(o.date)}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
+          <select onchange="updateFarmerOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:4px 8px;border-radius:6px;border:1px solid var(--gray-light);font-size:0.82rem;">
+            ${['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map(st =>
+              `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`
+            ).join('')}
+          </select>
+        </div>
       </div>
-      <div style="font-size:0.9rem;color:var(--text-light);">${o.items.length} item(s) · ${formatPrice(o.total)}</div>
+      <div style="font-size:0.9rem;color:var(--text-light);">
+        ${o.items.map(i => `${escapeHtml(i.name)} × ${Number(i.qty)}`).join(', ')} · <strong>${formatPrice(o.total)}</strong>
+      </div>
     </div>
   `).join('');
 }
 
 // ===== MANDI PRICES =====
-function initMandiPrices() {
+async function initMandiPrices() {
+  await loadAndRenderMandi();
+  setupMandiFilters();
+}
+
+async function loadAndRenderMandi(filters = {}) {
   const tbody = $('#mandi-table tbody');
   if (!tbody) return;
-  tbody.innerHTML = MOCK.mandiPrices.map(m => {
+  let prices = [];
+  try {
+    prices = await API.getMandiPrices(filters);
+  } catch {
+    prices = MOCK.mandiPrices.filter(m => {
+      if (filters.q && !m.commodity.toLowerCase().includes(filters.q.toLowerCase())) return false;
+      if (filters.state && m.state !== filters.state) return false;
+      return true;
+    });
+  }
+  tbody.innerHTML = prices.map(m => {
     const trendClass = m.trend === 'up' ? 'price-up' : m.trend === 'down' ? 'price-down' : 'price-stable';
     const arrow = m.trend === 'up' ? '▲' : m.trend === 'down' ? '▼' : '◆';
     return `<tr>
-      <td>${m.commodity}</td>
-      <td>${m.market}</td>
-      <td>${m.state}</td>
+      <td>${escapeHtml(m.commodity)}</td>
+      <td>${escapeHtml(m.market)}</td>
+      <td>${escapeHtml(m.state)}</td>
       <td>${formatPrice(m.minPrice)}</td>
       <td>${formatPrice(m.maxPrice)}</td>
       <td class="${trendClass}">${formatPrice(m.modalPrice)} ${arrow}</td>
     </tr>`;
   }).join('');
-
-  setupMandiFilters();
 }
 
 function setupMandiFilters() {
@@ -536,31 +902,13 @@ function setupMandiFilters() {
   const stateFilter = $('#mandi-state');
   if (!search || !stateFilter) return;
 
-  function filterMandi() {
-    const q = search.value.toLowerCase();
-    const state = stateFilter.value;
-    let filtered = [...MOCK.mandiPrices];
-    if (q) filtered = filtered.filter(m => m.commodity.toLowerCase().includes(q));
-    if (state) filtered = filtered.filter(m => m.state === state);
+  const trigger = () => loadAndRenderMandi({
+    q: search.value.trim(),
+    state: stateFilter.value
+  });
 
-    const tbody = $('#mandi-table tbody');
-    if (!tbody) return;
-    tbody.innerHTML = filtered.map(m => {
-      const trendClass = m.trend === 'up' ? 'price-up' : m.trend === 'down' ? 'price-down' : 'price-stable';
-      const arrow = m.trend === 'up' ? '▲' : m.trend === 'down' ? '▼' : '◆';
-      return `<tr>
-        <td>${m.commodity}</td>
-        <td>${m.market}</td>
-        <td>${m.state}</td>
-        <td>${formatPrice(m.minPrice)}</td>
-        <td>${formatPrice(m.maxPrice)}</td>
-        <td class="${trendClass}">${formatPrice(m.modalPrice)} ${arrow}</td>
-      </tr>`;
-    }).join('');
-  }
-
-  search.addEventListener('input', filterMandi);
-  stateFilter.addEventListener('change', filterMandi);
+  search.addEventListener('input', trigger);
+  stateFilter.addEventListener('change', trigger);
 }
 
 // ===== INIT =====

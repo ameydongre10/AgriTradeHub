@@ -1,15 +1,29 @@
+databases:
+  - name: agritradehub-db
+    plan: free
+    databaseName: agritradehub
+    user: agritradehub
+
 services:
   - type: web
     name: agritradehub-api
     runtime: node
-    repo: https://github.com/ayushdixit1-av/AgriTradeHub
+    plan: free
+    repo: https://github.com/ameydongre10/AgriTradeHub
     rootDir: backend
     buildCommand: npm install
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: JWT_SECRET
-        sync: false
+      - key: NODE_ENV
+        value: production
       - key: NODE_VERSION
         value: 20
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agritradehub-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
