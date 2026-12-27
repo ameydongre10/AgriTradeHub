@@ -89,6 +89,7 @@ graph TB
 | 💳 **Payment Methods & Pay Now** | Checkout supports **UPI / QR**, **Debit/Credit Card**, **Net Banking**, and **Cash on Delivery (COD)**, plus inline **Pay Now** on unpaid/COD orders |
 | 🔍 **Full Cost Transparency** | Shows **100% Farmer Direct Payout**, **Warehouse → Customer Transport (`₹25` local / `₹49` regional / `₹89` inter-state)**, and **Minimal Platform Maintenance Fee (`2%`, `₹5–₹25`)** |
 | 🌐 **Indian Languages Selector** | Switch between English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা, ગુજરાતી, ਪੰਜਾਬੀ, and ಕನ್ನಡ across all pages |
+| 🌗 **Light & Dark Theme** | Instant Light / Dark mode switcher in the header persisted across pages via `localStorage` |
 | 📈 **Mandi Prices & Reviews** | Filterable mandi table by State, City/Town, Commodity, and Condition, plus customer ratings and reviews |
 
 ---

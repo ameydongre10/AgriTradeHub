@@ -1,3 +1,39 @@
+// ===== THEME MANAGER =====
+const THEME_KEY = 'ath_theme';
+
+function getTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  return saved === 'dark' ? 'dark' : 'light';
+}
+
+function setTheme(theme) {
+  const clean = theme === 'dark' ? 'dark' : 'light';
+  localStorage.setItem(THEME_KEY, clean);
+  document.documentElement.setAttribute('data-theme', clean);
+  const switcher = document.getElementById('theme-switcher');
+  if (switcher) switcher.value = clean;
+}
+
+function mountThemeSwitcher() {
+  const navRight = document.querySelector('.nav-right');
+  if (!navRight || document.getElementById('theme-switcher')) return;
+
+  const select = document.createElement('select');
+  select.id = 'theme-switcher';
+  select.className = 'theme-select';
+  select.setAttribute('aria-label', 'Select Theme');
+  select.innerHTML = `
+    <option value="light">☀️ Light</option>
+    <option value="dark">🌙 Dark</option>
+  `;
+  select.value = getTheme();
+  select.addEventListener('change', e => setTheme(e.target.value));
+  navRight.prepend(select);
+}
+
+// Apply saved theme immediately to avoid flash
+document.documentElement.setAttribute('data-theme', getTheme());
+
 // ===== UTILITY FUNCTIONS =====
 function $(sel, ctx = document) { return ctx.querySelector(sel); }
 function $$(sel, ctx = document) { return [...ctx.querySelectorAll(sel)]; }
@@ -242,6 +278,8 @@ let lastFarmerGovLookup = null;
 
 // ===== MOBILE NAV =====
 document.addEventListener('DOMContentLoaded', () => {
+  setTheme(getTheme());
+  mountThemeSwitcher();
   const shouldContinue = applyRoleInterface();
   if (!shouldContinue) return;
 

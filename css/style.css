@@ -1167,3 +1167,132 @@ img { max-width: 100%; height: auto; }
   .filter-bar { flex-direction: column; }
   .filter-bar input { min-width: auto; }
 }
+
+/* ===== THEME SELECTOR & DARK MODE ===== */
+.theme-select {
+  padding: 6px 10px;
+  border: 1.5px solid var(--gray-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-white);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.theme-select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+[data-theme="dark"] {
+  --primary: #4caf50;
+  --primary-dark: #81c784;
+  --primary-light: #66bb6a;
+  --secondary: #ffa726;
+  --secondary-light: #ffd54f;
+  --accent: #a5d6a7;
+  --bg: #0f1712;
+  --bg-white: #18231c;
+  --text: #e8f1eb;
+  --text-light: #a9bdb0;
+  --gray: #789080;
+  --gray-light: #2b3d32;
+  --danger: #ef5350;
+  --success: #66bb6a;
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+  --shadow-hover: 0 8px 26px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="dark"] .hero {
+  background: linear-gradient(135deg, #102a16 0%, #1b4322 55%, #23582d 100%);
+}
+[data-theme="dark"] .footer {
+  background: #0b120e;
+  border-top: 1px solid var(--gray-light);
+}
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: #111a14;
+  color: var(--text);
+  border-color: var(--gray-light);
+}
+[data-theme="dark"] .mandi-table th {
+  background: #1f4d27;
+  color: #ffffff;
+}
+[data-theme="dark"] .gov-benchmark-box {
+  background: #15261b;
+  border-color: #2f5b3a;
+}
+[data-theme="dark"] .transparency-box {
+  background: #131d17;
+  border-color: var(--gray-light);
+}
+[data-theme="dark"] .payment-option {
+  background: #131d17;
+  color: var(--text);
+}
+[data-theme="dark"] .payment-option:has(input:checked) {
+  background: #1a3322;
+  color: #a5d6a7;
+}
+[data-theme="dark"] .track-step {
+  background: #131d17;
+  color: var(--text-light);
+}
+[data-theme="dark"] .track-step.done {
+  background: #1a3322;
+  color: #a5d6a7;
+}
+[data-theme="dark"] .track-step.active {
+  background: #332613;
+  color: #ffd54f;
+}
+[data-theme="dark"] .privacy-hint {
+  background: #271b36;
+  color: #d1b3ff;
+}
+[data-theme="dark"] .farmer-seller-tag,
+[data-theme="dark"] .role-banner,
+[data-theme="dark"] .gov-fair-tag,
+[data-theme="dark"] .vis-public,
+[data-theme="dark"] .pay-paid {
+  background: #1a3322;
+  color: #a5d6a7;
+}
+[data-theme="dark"] .gov-tag:not(.gov-fair-tag) {
+  background: #16293d;
+  color: #90caf9;
+}
+[data-theme="dark"] .vis-private {
+  background: #291c3d;
+  color: #d1b3ff;
+}
+[data-theme="dark"] .pay-pending {
+  background: #332512;
+  color: #ffcc80;
+}
+[data-theme="dark"] .alert-success {
+  background: #1a3322;
+  color: #a5d6a7;
+}
+[data-theme="dark"] .alert-error {
+  background: #381818;
+  color: #ffab91;
+}
+[data-theme="dark"] .alert-info {
+  background: #16293d;
+  color: #90caf9;
+}
+[data-theme="dark"] .role-toggle button {
+  background: #131d17;
+  color: var(--text);
+}
+[data-theme="dark"] .role-toggle button.active {
+  background: var(--primary);
+  color: #0b120e;
+}
+[data-theme="dark"] .btn-primary {
+  color: #0b120e;
+}
