@@ -38,6 +38,29 @@
       <p data-i18n="products.subtitle">Discover quality produce directly from farmers across India</p>
     </div>
 
+    <div class="location-bar" id="customer-location-bar">
+      <button type="button" class="btn btn-primary btn-sm" id="cust-locate-btn">📍 Use Live Location</button>
+      <select id="cust-state">
+        <option value="">All States (Region)</option>
+        <option value="Maharashtra">Maharashtra</option>
+        <option value="Punjab">Punjab</option>
+        <option value="Delhi">Delhi</option>
+        <option value="UP">Uttar Pradesh</option>
+        <option value="Karnataka">Karnataka</option>
+        <option value="Gujarat">Gujarat</option>
+        <option value="Rajasthan">Rajasthan</option>
+        <option value="Bihar">Bihar</option>
+        <option value="Haryana">Haryana</option>
+        <option value="Tamil Nadu">Tamil Nadu</option>
+        <option value="Telangana">Telangana</option>
+        <option value="West Bengal">West Bengal</option>
+        <option value="Madhya Pradesh">Madhya Pradesh</option>
+      </select>
+      <input type="text" id="cust-city" placeholder="Your City / Town (e.g. Pune)">
+      <input type="text" id="cust-area" placeholder="Area / Locality">
+      <span id="cust-region-status" style="font-size:0.85rem;color:var(--primary-dark);font-weight:600;"></span>
+    </div>
+
     <div class="filter-bar">
       <input type="text" id="search-input" placeholder="Search products or farmers..." data-i18n-placeholder="products.search">
       <select id="category-filter">

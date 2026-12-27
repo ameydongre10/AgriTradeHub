@@ -106,9 +106,44 @@ async function runTests() {
     const priyaProductsAfter = await api('GET', '/products', null, priyaToken);
     assert.equal(priyaProductsAfter.data.some(p => p.id === secretId), true);
 
-    const orderRes = await api('POST', '/orders', { items: [{ productId: secretId, qty: 2 }] }, priyaToken);
+    const orderRes = await api(
+      'POST',
+      '/orders',
+      {
+        items: [{ productId: secretId, qty: 2 }],
+        paymentMethod: 'COD',
+        deliveryState: 'Maharashtra',
+        deliveryCity: 'Pune',
+        deliveryArea: 'Kothrud'
+      },
+      priyaToken
+    );
     assert.equal(orderRes.status, 201);
     assert.equal(orderRes.data.status, 'pending');
+    assert.equal(orderRes.data.paymentMethod, 'COD');
+    assert.equal(orderRes.data.paymentStatus, 'pending_cod');
+    assert.equal(orderRes.data.farmerPayout, 1900);
+    assert.equal(orderRes.data.platformFee, 0);
+    assert.equal(orderRes.data.transportFee > 0, true);
+
+    // 8b. Customer can pay a pending COD order via UPI
+    const payRes = await api('POST', `/orders/${orderRes.data.id}/pay`, { paymentMethod: 'UPI' }, priyaToken);
+    assert.equal(payRes.status, 200);
+    assert.equal(payRes.data.paymentStatus, 'paid');
+    assert.equal(payRes.data.paymentMethod, 'UPI');
+
+    // 8c. Official gov regional pricing and transport quote endpoints
+    const govRes = await api('GET', '/gov-prices?state=Maharashtra&commodity=Tomato');
+    assert.equal(govRes.status, 200);
+    assert.equal(govRes.data.records.length > 0, true);
+
+    const quoteRes = await api('POST', '/transport/quote', {
+      items: [{ productId: secretId, qty: 1 }],
+      deliveryState: 'Maharashtra',
+      deliveryCity: 'Pune'
+    });
+    assert.equal(quoteRes.status, 200);
+    assert.equal(quoteRes.data.platformFee, 0);
 
     // 9. Farmer cannot buy products (cart/orders are customer-only)
     const farmerCart = await api('POST', '/cart', { productId: secretId, quantity: 1 }, anitaToken);

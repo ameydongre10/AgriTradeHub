@@ -5,6 +5,7 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 
 const db = require('./db');
+const govPricing = require('./govPricing');
 const { signToken, requireAuth, optionalAuth, requireRole } = require('./middleware/auth');
 
 const app = express();
@@ -61,6 +62,12 @@ function validateProductPayload(body, existing = null) {
   const imageInput = String(body.image ?? existing?.image ?? '').trim();
   const image = imageInput || DEFAULT_IMAGES[category] || DEFAULT_IMAGES.others;
   const visibility = (body.visibility ?? existing?.visibility ?? 'private') === 'public' ? 'public' : 'private';
+  const regionState = govPricing.normalizeState(body.regionState ?? existing?.regionState ?? '');
+  const regionCity = String(body.regionCity ?? existing?.regionCity ?? '').trim();
+  const regionArea = String(body.regionArea ?? existing?.regionArea ?? '').trim();
+  const conditionGrade = String(body.conditionGrade ?? existing?.conditionGrade ?? 'FAQ (Fair Average Quality)').trim();
+  const govModalPrice = Number(body.govModalPrice ?? existing?.govModalPrice ?? 0) || 0;
+  const govSource = String(body.govSource ?? existing?.govSource ?? 'AGMARKNET Reference Benchmark (India)').trim();
 
   if (!name) return { error: 'Product name is required' };
   if (!Number.isFinite(price) || price <= 0) return { error: 'Price must be greater than 0' };
@@ -75,7 +82,13 @@ function validateProductPayload(body, existing = null) {
       stock: Math.floor(stock),
       description: description || `${name} fresh from farm.`,
       image,
-      visibility
+      visibility,
+      regionState,
+      regionCity,
+      regionArea,
+      conditionGrade,
+      govModalPrice,
+      govSource
     }
   };
 }
@@ -301,14 +314,30 @@ app.get('/api/orders/:id', requireAuth, async (req, res) => {
 
 app.post('/api/orders', requireAuth, requireRole('customer'), async (req, res) => {
   try {
-    const { items } = req.body || {};
+    const { items, paymentMethod = 'UPI', deliveryState = '', deliveryCity = '', deliveryArea = '' } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: 'Order items are required' });
     }
-    const order = await db.createOrder(req.user, items);
+    const order = await db.createOrder(req.user, items, {
+      paymentMethod,
+      deliveryState,
+      deliveryCity,
+      deliveryArea
+    });
     return res.status(201).json(order);
   } catch (err) {
     return res.status(400).json({ message: err.message || 'Failed to place order' });
+  }
+});
+
+app.post('/api/orders/:id/pay', requireAuth, requireRole('customer'), async (req, res) => {
+  try {
+    const { paymentMethod = 'UPI' } = req.body || {};
+    const updated = await db.payOrder(req.params.id, req.user.id, paymentMethod);
+    if (!updated) return res.status(404).json({ message: 'Order not found' });
+    return res.json(updated);
+  } catch (err) {
+    return res.status(500).json({ message: err.message || 'Payment failed' });
   }
 });
 
@@ -331,7 +360,7 @@ app.put('/api/orders/:id/status', requireAuth, requireRole('farmer'), async (req
   }
 });
 
-// ===== MANDI PRICES =====
+// ===== MANDI & OFFICIAL GOV REGIONAL PRICES =====
 app.get('/api/mandi', async (req, res) => {
   try {
     const { q = '', state = '' } = req.query;
@@ -339,6 +368,69 @@ app.get('/api/mandi', async (req, res) => {
     return res.json(prices);
   } catch (err) {
     return res.status(500).json({ message: err.message || 'Failed to load mandi prices' });
+  }
+});
+
+app.get('/api/gov-prices', async (req, res) => {
+  try {
+    const { state = '', city = '', area = '', commodity = '', condition = 'FAQ (Fair Average Quality)' } = req.query;
+    const data = await govPricing.getGovRegionalPrices({
+      state: String(state),
+      city: String(city),
+      area: String(area),
+      commodity: String(commodity),
+      condition: String(condition)
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(500).json({ message: err.message || 'Failed to fetch official government prices' });
+  }
+});
+
+app.get('/api/location/reverse', async (req, res) => {
+  try {
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      return res.status(400).json({ message: 'Valid lat and lon are required' });
+    }
+    const location = await govPricing.reverseGeocode(lat, lon);
+    return res.json(location);
+  } catch (err) {
+    return res.status(502).json({ message: err.message || 'Could not resolve coordinates to city/state' });
+  }
+});
+
+app.post('/api/transport/quote', async (req, res) => {
+  try {
+    const { items = [], deliveryState = '', deliveryCity = '' } = req.body || {};
+    let subtotal = 0;
+    let firstFarmerState = '';
+    let firstFarmerCity = '';
+
+    for (const item of items) {
+      const product = await db.getProductById(item.productId || item.id);
+      if (!product) continue;
+      if (!firstFarmerState && product.regionState) firstFarmerState = product.regionState;
+      if (!firstFarmerCity && product.regionCity) firstFarmerCity = product.regionCity;
+      const qty = Math.max(1, parseInt(item.qty || item.quantity || 1, 10));
+      subtotal += Number(product.price) * qty;
+    }
+
+    const quote = govPricing.calculateTransportBreakdown({
+      farmerState: firstFarmerState,
+      farmerCity: firstFarmerCity,
+      deliveryState: String(deliveryState),
+      deliveryCity: String(deliveryCity),
+      subtotal
+    });
+    return res.json({
+      ...quote,
+      originState: firstFarmerState || 'Farm Origin',
+      originCity: firstFarmerCity || ''
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err.message || 'Failed to calculate transport quote' });
   }
 });
 

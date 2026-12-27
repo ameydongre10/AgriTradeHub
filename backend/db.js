@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
+const govPricing = require('./govPricing');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const JSON_DB_PATH = process.env.LOCAL_DB_PATH || path.join(DATA_DIR, 'db.json');
@@ -17,6 +18,11 @@ const SEED_PRODUCTS = [
     description: 'Premium quality organic basmati rice grown in the foothills of Himalayas.',
     image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Punjab',
+    regionCity: 'Amritsar',
+    regionArea: 'Bhagtanwala',
+    conditionGrade: 'Grade A (Sorted & Graded)',
+    govModalPrice: 82,
     rating: 4.5,
     reviewsCount: 2
   },
@@ -30,6 +36,11 @@ const SEED_PRODUCTS = [
     description: 'Sweet and juicy Alphonso mangoes straight from the farm.',
     image: 'https://images.unsplash.com/photo-1553279768-865429fa0078?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Maharashtra',
+    regionCity: 'Mumbai',
+    regionArea: 'Ratnagiri Belt',
+    conditionGrade: 'Grade A (Sorted & Graded)',
+    govModalPrice: 115,
     rating: 4.8,
     reviewsCount: 1
   },
@@ -43,6 +54,11 @@ const SEED_PRODUCTS = [
     description: 'Freshly harvested seasonal green vegetables.',
     image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Karnataka',
+    regionCity: 'Bengaluru',
+    regionArea: 'Yeshwanthpur',
+    conditionGrade: 'FAQ (Fair Average Quality)',
+    govModalPrice: 35,
     rating: 4.3,
     reviewsCount: 1
   },
@@ -56,6 +72,11 @@ const SEED_PRODUCTS = [
     description: 'Pure cold-pressed mustard oil with authentic flavor.',
     image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Rajasthan',
+    regionCity: 'Jaipur',
+    regionArea: 'Muhana',
+    conditionGrade: 'Grade A (Sorted & Graded)',
+    govModalPrice: 195,
     rating: 4.6,
     reviewsCount: 0
   },
@@ -69,6 +90,11 @@ const SEED_PRODUCTS = [
     description: 'Pure organic turmeric powder with high curcumin content.',
     image: 'https://images.unsplash.com/photo-1615485500834-bc10199bc727?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Maharashtra',
+    regionCity: 'Sangli',
+    regionArea: 'Market Yard',
+    conditionGrade: 'Organic Certified',
+    govModalPrice: 170,
     rating: 4.4,
     reviewsCount: 0
   },
@@ -82,6 +108,11 @@ const SEED_PRODUCTS = [
     description: 'Fresh farm cow milk, delivered daily.',
     image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Gujarat',
+    regionCity: 'Anand',
+    regionArea: 'Anand Town',
+    conditionGrade: 'FAQ (Fair Average Quality)',
+    govModalPrice: 53,
     rating: 4.7,
     reviewsCount: 0
   },
@@ -95,6 +126,11 @@ const SEED_PRODUCTS = [
     description: '100% pure raw honey, unprocessed and unfiltered.',
     image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Madhya Pradesh',
+    regionCity: 'Indore',
+    regionArea: 'Chhavni',
+    conditionGrade: 'Grade A (Sorted & Graded)',
+    govModalPrice: 320,
     rating: 4.9,
     reviewsCount: 0
   },
@@ -108,6 +144,11 @@ const SEED_PRODUCTS = [
     description: 'Vine-ripened fresh tomatoes, perfect for cooking.',
     image: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400&h=300&fit=crop',
     visibility: 'public',
+    regionState: 'Maharashtra',
+    regionCity: 'Pune',
+    regionArea: 'Market Yard',
+    conditionGrade: 'FAQ (Fair Average Quality)',
+    govModalPrice: 22,
     rating: 4.2,
     reviewsCount: 0
   }
@@ -151,6 +192,12 @@ function createJsonState() {
       description: p.description,
       image: p.image,
       visibility: p.visibility,
+      regionState: p.regionState || '',
+      regionCity: p.regionCity || '',
+      regionArea: p.regionArea || '',
+      conditionGrade: p.conditionGrade || 'FAQ (Fair Average Quality)',
+      govModalPrice: p.govModalPrice || 0,
+      govSource: 'AGMARKNET Reference Benchmark (India)',
       rating: p.rating,
       reviews: p.reviewsCount,
       createdAt: new Date().toISOString()
@@ -171,6 +218,18 @@ function createJsonState() {
       customerName: 'Priya Sharma',
       date: '2024-12-15',
       status: 'delivered',
+      paymentMethod: 'UPI',
+      paymentStatus: 'paid',
+      paymentRef: 'UPI-2024-88101',
+      farmerPayout: 665,
+      transportFee: 0,
+      platformFee: 0,
+      transportTier: 'local',
+      transportLabel: 'Local Town / Same-City Farm Pickup & Delivery',
+      eta: 'Delivered',
+      deliveryState: 'Delhi',
+      deliveryCity: 'New Delhi',
+      deliveryArea: 'Azadpur',
       total: 665,
       items: [
         { productId: 1, farmerId: 1, name: 'Organic Basmati Rice', qty: 5, price: 85 },
@@ -183,7 +242,19 @@ function createJsonState() {
       customerName: 'Priya Sharma',
       date: '2024-12-18',
       status: 'shipped',
-      total: 420,
+      paymentMethod: 'Card',
+      paymentStatus: 'paid',
+      paymentRef: 'CARD-2024-77120',
+      farmerPayout: 420,
+      transportFee: 49,
+      platformFee: 0,
+      transportTier: 'regional',
+      transportLabel: 'Same-State Farm Transport (City/District)',
+      eta: '1–2 days',
+      deliveryState: 'Rajasthan',
+      deliveryCity: 'Jaipur',
+      deliveryArea: 'Malviya Nagar',
+      total: 469,
       items: [
         { productId: 4, farmerId: 1, name: 'Cold Pressed Mustard Oil', qty: 2, price: 210 }
       ]
@@ -194,7 +265,19 @@ function createJsonState() {
       customerName: 'Priya Sharma',
       date: '2024-12-22',
       status: 'pending',
-      total: 315,
+      paymentMethod: 'COD',
+      paymentStatus: 'pending_cod',
+      paymentRef: '',
+      farmerPayout: 315,
+      transportFee: 49,
+      platformFee: 0,
+      transportTier: 'regional',
+      transportLabel: 'Same-State Farm Transport (City/District)',
+      eta: '1–2 days',
+      deliveryState: 'Karnataka',
+      deliveryCity: 'Bengaluru',
+      deliveryArea: 'Indiranagar',
+      total: 364,
       items: [
         { productId: 3, farmerId: 3, name: 'Green Vegetables Bundle', qty: 3, price: 45 },
         { productId: 5, farmerId: 3, name: 'Organic Turmeric Powder', qty: 1, price: 180 }
@@ -253,9 +336,40 @@ function mapPgProduct(row) {
     description: row.description,
     image: row.image,
     visibility: row.visibility,
+    regionState: row.region_state || '',
+    regionCity: row.region_city || '',
+    regionArea: row.region_area || '',
+    conditionGrade: row.condition_grade || 'FAQ (Fair Average Quality)',
+    govModalPrice: Number(row.gov_modal_price || 0),
+    govSource: row.gov_source || 'AGMARKNET Reference Benchmark (India)',
     rating: Number(row.rating),
     reviews: Number(row.reviews_count),
     createdAt: row.created_at
+  };
+}
+
+function hydrateOrderTransparency(order) {
+  const itemsSubtotal = (order.items || []).reduce((s, i) => s + Number(i.price) * Number(i.qty), 0);
+  const farmerPayout = order.farmerPayout !== undefined && Number(order.farmerPayout) > 0
+    ? Number(order.farmerPayout)
+    : itemsSubtotal;
+  const transportFee = order.transportFee !== undefined
+    ? Number(order.transportFee)
+    : Math.max(0, Number(order.total) - farmerPayout);
+  return {
+    ...order,
+    paymentMethod: order.paymentMethod || 'Pending Selection',
+    paymentStatus: order.paymentStatus || (order.paymentMethod && order.paymentMethod !== 'COD' ? 'paid' : 'unpaid'),
+    paymentRef: order.paymentRef || '',
+    farmerPayout,
+    transportFee,
+    platformFee: Number(order.platformFee || 0),
+    transportTier: order.transportTier || 'regional',
+    transportLabel: order.transportLabel || 'Standard Regional Farm Transport',
+    eta: order.eta || '1–3 days',
+    deliveryState: order.deliveryState || '',
+    deliveryCity: order.deliveryCity || '',
+    deliveryArea: order.deliveryArea || ''
   };
 }
 
@@ -348,6 +462,26 @@ async function initDb() {
       modal_price INTEGER NOT NULL,
       trend TEXT NOT NULL DEFAULT 'stable'
     );
+
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS region_state TEXT DEFAULT '';
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS region_city TEXT DEFAULT '';
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS region_area TEXT DEFAULT '';
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS condition_grade TEXT DEFAULT 'FAQ (Fair Average Quality)';
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS gov_modal_price NUMERIC(10, 2) DEFAULT 0;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS gov_source TEXT DEFAULT '';
+
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'unpaid';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_ref TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS farmer_payout NUMERIC(12, 2) DEFAULT 0;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS transport_fee NUMERIC(10, 2) DEFAULT 0;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee NUMERIC(10, 2) DEFAULT 0;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS transport_tier TEXT DEFAULT 'regional';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS transport_label TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS eta TEXT DEFAULT '1–3 days';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_state TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_city TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_area TEXT DEFAULT '';
   `);
 
   const { rows: userCountRows } = await pool.query('SELECT COUNT(*)::int AS count FROM users');
@@ -377,9 +511,27 @@ async function initDb() {
     const productIds = [];
     for (const p of SEED_PRODUCTS) {
       const res = await pool.query(
-        `INSERT INTO products (farmer_id, name, price, unit, category, stock, description, image, visibility, rating, reviews_count)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-        [farmerMap[p.farmerEmail], p.name, p.price, p.unit, p.category, p.stock, p.description, p.image, p.visibility, p.rating, p.reviewsCount]
+        `INSERT INTO products (farmer_id, name, price, unit, category, stock, description, image, visibility, region_state, region_city, region_area, condition_grade, gov_modal_price, gov_source, rating, reviews_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+        [
+          farmerMap[p.farmerEmail],
+          p.name,
+          p.price,
+          p.unit,
+          p.category,
+          p.stock,
+          p.description,
+          p.image,
+          p.visibility,
+          p.regionState || '',
+          p.regionCity || '',
+          p.regionArea || '',
+          p.conditionGrade || 'FAQ (Fair Average Quality)',
+          p.govModalPrice || 0,
+          'AGMARKNET Reference Benchmark (India)',
+          p.rating,
+          p.reviewsCount
+        ]
       );
       productIds.push(res.rows[0].id);
     }
@@ -569,6 +721,12 @@ async function createProduct(farmerUser, data) {
       description: data.description,
       image: data.image,
       visibility,
+      regionState: data.regionState || '',
+      regionCity: data.regionCity || '',
+      regionArea: data.regionArea || '',
+      conditionGrade: data.conditionGrade || 'FAQ (Fair Average Quality)',
+      govModalPrice: Number(data.govModalPrice || 0),
+      govSource: data.govSource || 'AGMARKNET Reference Benchmark (India)',
       rating: 0,
       reviews: 0,
       createdAt: new Date().toISOString()
@@ -579,9 +737,9 @@ async function createProduct(farmerUser, data) {
   }
 
   const { rows } = await pool.query(
-    `INSERT INTO products (farmer_id, name, price, unit, category, stock, description, image, visibility, rating, reviews_count)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, 0)
-     RETURNING *, $10::text AS farmer_name`,
+    `INSERT INTO products (farmer_id, name, price, unit, category, stock, description, image, visibility, region_state, region_city, region_area, condition_grade, gov_modal_price, gov_source, rating, reviews_count)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 0, 0)
+     RETURNING *, $16::text AS farmer_name`,
     [
       farmerUser.id,
       data.name,
@@ -592,6 +750,12 @@ async function createProduct(farmerUser, data) {
       data.description,
       data.image,
       visibility,
+      data.regionState || '',
+      data.regionCity || '',
+      data.regionArea || '',
+      data.conditionGrade || 'FAQ (Fair Average Quality)',
+      Number(data.govModalPrice || 0),
+      data.govSource || 'AGMARKNET Reference Benchmark (India)',
       farmerUser.name
     ]
   );
@@ -610,8 +774,9 @@ async function updateProduct(id, updates) {
 
   const { rows } = await pool.query(
     `UPDATE products
-     SET name = $1, price = $2, unit = $3, category = $4, stock = $5, description = $6, image = $7, visibility = $8
-     WHERE id = $9
+     SET name = $1, price = $2, unit = $3, category = $4, stock = $5, description = $6, image = $7, visibility = $8,
+         region_state = $9, region_city = $10, region_area = $11, condition_grade = $12, gov_modal_price = $13, gov_source = $14
+     WHERE id = $15
      RETURNING *, (SELECT name FROM users WHERE id = products.farmer_id) AS farmer_name`,
     [
       updates.name,
@@ -622,6 +787,12 @@ async function updateProduct(id, updates) {
       updates.description,
       updates.image,
       updates.visibility,
+      updates.regionState || '',
+      updates.regionCity || '',
+      updates.regionArea || '',
+      updates.conditionGrade || 'FAQ (Fair Average Quality)',
+      Number(updates.govModalPrice || 0),
+      updates.govSource || 'AGMARKNET Reference Benchmark (India)',
       id
     ]
   );
@@ -730,16 +901,30 @@ async function removeCartItem(userId, productId) {
   return getCartForUser(userId);
 }
 
-async function createOrder(customerUser, rawItems) {
+async function createOrder(customerUser, rawItems, orderMeta = {}) {
+  const allowedMethods = new Set(['UPI', 'Card', 'NetBanking', 'COD']);
+  const paymentMethod = allowedMethods.has(orderMeta.paymentMethod) ? orderMeta.paymentMethod : 'UPI';
+  const paymentStatus = paymentMethod === 'COD' ? 'pending_cod' : 'paid';
+  const paymentRef = paymentMethod === 'COD'
+    ? ''
+    : `${paymentMethod.toUpperCase()}-${Date.now().toString().slice(-6)}`;
+  const deliveryState = String(orderMeta.deliveryState || '').trim();
+  const deliveryCity = String(orderMeta.deliveryCity || '').trim();
+  const deliveryArea = String(orderMeta.deliveryArea || '').trim();
+
   if (!usePostgres) {
     const db = readJsonDb();
     const resolvedItems = [];
+    let firstFarmerState = '';
+    let firstFarmerCity = '';
     for (const item of rawItems) {
       const product = db.products.find(p => Number(p.id) === Number(item.productId || item.id));
       if (!product) throw new Error(`Product #${item.productId || item.id} not found`);
       if (product.visibility === 'private' && Number(product.farmerId) !== Number(customerUser.id)) {
         throw new Error(`Product "${product.name}" is private and cannot be ordered`);
       }
+      if (!firstFarmerState && product.regionState) firstFarmerState = product.regionState;
+      if (!firstFarmerCity && product.regionCity) firstFarmerCity = product.regionCity;
       const qty = Math.max(1, parseInt(item.qty || item.quantity || 1, 10));
       resolvedItems.push({
         productId: product.id,
@@ -750,18 +935,35 @@ async function createOrder(customerUser, rawItems) {
       });
     }
     const subtotal = resolvedItems.reduce((sum, i) => sum + i.price * i.qty, 0);
-    const shipping = subtotal > 500 ? 0 : 49;
-    const total = subtotal + shipping;
+    const transport = govPricing.calculateTransportBreakdown({
+      farmerState: firstFarmerState,
+      farmerCity: firstFarmerCity,
+      deliveryState,
+      deliveryCity,
+      subtotal
+    });
     const orderNumber = String(db.nextIds.order++).padStart(3, '0');
-    const order = {
+    const order = hydrateOrderTransparency({
       id: `ORD-${new Date().getFullYear()}-${orderNumber}`,
       customerId: Number(customerUser.id),
       customerName: customerUser.name,
       date: new Date().toISOString().slice(0, 10),
       status: 'pending',
-      total,
+      paymentMethod,
+      paymentStatus,
+      paymentRef,
+      farmerPayout: transport.farmerPayout,
+      transportFee: transport.transportFee,
+      platformFee: transport.platformFee,
+      transportTier: transport.tier,
+      transportLabel: transport.tierLabel,
+      eta: transport.eta,
+      deliveryState,
+      deliveryCity,
+      deliveryArea,
+      total: transport.total,
       items: resolvedItems
-    };
+    });
     db.orders.unshift(order);
     db.cartItems = db.cartItems.filter(c => Number(c.userId) !== Number(customerUser.id));
     writeJsonDb(db);
@@ -772,6 +974,8 @@ async function createOrder(customerUser, rawItems) {
   try {
     await client.query('BEGIN');
     const resolvedItems = [];
+    let firstFarmerState = '';
+    let firstFarmerCity = '';
     for (const item of rawItems) {
       const pid = Number(item.productId || item.id);
       const { rows } = await client.query('SELECT * FROM products WHERE id = $1', [pid]);
@@ -780,6 +984,8 @@ async function createOrder(customerUser, rawItems) {
       if (product.visibility === 'private' && Number(product.farmer_id) !== Number(customerUser.id)) {
         throw new Error(`Product "${product.name}" is private and cannot be ordered`);
       }
+      if (!firstFarmerState && product.region_state) firstFarmerState = product.region_state;
+      if (!firstFarmerCity && product.region_city) firstFarmerCity = product.region_city;
       const qty = Math.max(1, parseInt(item.qty || item.quantity || 1, 10));
       resolvedItems.push({
         productId: Number(product.id),
@@ -790,14 +996,37 @@ async function createOrder(customerUser, rawItems) {
       });
     }
     const subtotal = resolvedItems.reduce((sum, i) => sum + i.price * i.qty, 0);
-    const shipping = subtotal > 500 ? 0 : 49;
-    const total = subtotal + shipping;
+    const transport = govPricing.calculateTransportBreakdown({
+      farmerState: firstFarmerState,
+      farmerCity: firstFarmerCity,
+      deliveryState,
+      deliveryCity,
+      subtotal
+    });
     const orderId = `ORD-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
     const today = new Date().toISOString().slice(0, 10);
 
     await client.query(
-      `INSERT INTO orders (id, customer_id, status, total, created_at) VALUES ($1, $2, 'pending', $3, $4)`,
-      [orderId, customerUser.id, total, today]
+      `INSERT INTO orders (id, customer_id, status, total, created_at, payment_method, payment_status, payment_ref, farmer_payout, transport_fee, platform_fee, transport_tier, transport_label, eta, delivery_state, delivery_city, delivery_area)
+       VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [
+        orderId,
+        customerUser.id,
+        transport.total,
+        today,
+        paymentMethod,
+        paymentStatus,
+        paymentRef,
+        transport.farmerPayout,
+        transport.transportFee,
+        transport.platformFee,
+        transport.tier,
+        transport.tierLabel,
+        transport.eta,
+        deliveryState,
+        deliveryCity,
+        deliveryArea
+      ]
     );
     for (const item of resolvedItems) {
       await client.query(
@@ -808,15 +1037,27 @@ async function createOrder(customerUser, rawItems) {
     }
     await client.query('DELETE FROM cart_items WHERE user_id = $1', [customerUser.id]);
     await client.query('COMMIT');
-    return {
+    return hydrateOrderTransparency({
       id: orderId,
       customerId: Number(customerUser.id),
       customerName: customerUser.name,
       date: today,
       status: 'pending',
-      total,
+      paymentMethod,
+      paymentStatus,
+      paymentRef,
+      farmerPayout: transport.farmerPayout,
+      transportFee: transport.transportFee,
+      platformFee: transport.platformFee,
+      transportTier: transport.tier,
+      transportLabel: transport.tierLabel,
+      eta: transport.eta,
+      deliveryState,
+      deliveryCity,
+      deliveryArea,
+      total: transport.total,
       items: resolvedItems
-    };
+    });
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -825,10 +1066,62 @@ async function createOrder(customerUser, rawItems) {
   }
 }
 
+async function payOrder(orderId, customerId, paymentMethod = 'UPI') {
+  const allowed = new Set(['UPI', 'Card', 'NetBanking']);
+  const method = allowed.has(paymentMethod) ? paymentMethod : 'UPI';
+  const ref = `${method.toUpperCase()}-${Date.now().toString().slice(-6)}`;
+  if (!usePostgres) {
+    const db = readJsonDb();
+    const order = db.orders.find(o => o.id === orderId && Number(o.customerId) === Number(customerId));
+    if (!order) return null;
+    order.paymentMethod = method;
+    order.paymentStatus = 'paid';
+    order.paymentRef = ref;
+    writeJsonDb(db);
+    return hydrateOrderTransparency(order);
+  }
+  const { rows } = await pool.query(
+    `UPDATE orders SET payment_method = $1, payment_status = 'paid', payment_ref = $2
+     WHERE id = $3 AND customer_id = $4 RETURNING *`,
+    [method, ref, orderId, customerId]
+  );
+  if (!rows[0]) return null;
+  return getOrderById(orderId);
+}
+
+function mapPgOrderRow(o, itemRows) {
+  return hydrateOrderTransparency({
+    id: o.id,
+    customerId: Number(o.customer_id),
+    date: o.created_at instanceof Date ? o.created_at.toISOString().slice(0, 10) : String(o.created_at),
+    status: o.status,
+    total: Number(o.total),
+    paymentMethod: o.payment_method || '',
+    paymentStatus: o.payment_status || '',
+    paymentRef: o.payment_ref || '',
+    farmerPayout: Number(o.farmer_payout || 0),
+    transportFee: o.transport_fee !== undefined && o.transport_fee !== null ? Number(o.transport_fee) : undefined,
+    platformFee: Number(o.platform_fee || 0),
+    transportTier: o.transport_tier || 'regional',
+    transportLabel: o.transport_label || '',
+    eta: o.eta || '1–3 days',
+    deliveryState: o.delivery_state || '',
+    deliveryCity: o.delivery_city || '',
+    deliveryArea: o.delivery_area || '',
+    items: itemRows.map(i => ({
+      productId: i.product_id ? Number(i.product_id) : null,
+      farmerId: i.farmer_id ? Number(i.farmer_id) : null,
+      name: i.name,
+      qty: Number(i.qty),
+      price: Number(i.price)
+    }))
+  });
+}
+
 async function listOrdersForCustomer(customerId) {
   if (!usePostgres) {
     const db = readJsonDb();
-    return db.orders.filter(o => Number(o.customerId) === Number(customerId));
+    return db.orders.filter(o => Number(o.customerId) === Number(customerId)).map(hydrateOrderTransparency);
   }
   const { rows: orderRows } = await pool.query(
     `SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC, id DESC`,
@@ -837,20 +1130,7 @@ async function listOrdersForCustomer(customerId) {
   const results = [];
   for (const o of orderRows) {
     const { rows: itemRows } = await pool.query('SELECT * FROM order_items WHERE order_id = $1', [o.id]);
-    results.push({
-      id: o.id,
-      customerId: Number(o.customer_id),
-      date: o.created_at instanceof Date ? o.created_at.toISOString().slice(0, 10) : String(o.created_at),
-      status: o.status,
-      total: Number(o.total),
-      items: itemRows.map(i => ({
-        productId: i.product_id ? Number(i.product_id) : null,
-        farmerId: i.farmer_id ? Number(i.farmer_id) : null,
-        name: i.name,
-        qty: Number(i.qty),
-        price: Number(i.price)
-      }))
-    });
+    results.push(mapPgOrderRow(o, itemRows));
   }
   return results;
 }
@@ -861,11 +1141,14 @@ async function listOrdersForFarmer(farmerId) {
     return db.orders
       .filter(o => o.items.some(i => Number(i.farmerId) === Number(farmerId)))
       .map(o => {
-        const farmerItems = o.items.filter(i => Number(i.farmerId) === Number(farmerId));
+        const hydrated = hydrateOrderTransparency(o);
+        const farmerItems = hydrated.items.filter(i => Number(i.farmerId) === Number(farmerId));
+        const farmerPayout = farmerItems.reduce((s, i) => s + i.price * i.qty, 0);
         return {
-          ...o,
+          ...hydrated,
           items: farmerItems,
-          total: farmerItems.reduce((s, i) => s + i.price * i.qty, 0)
+          farmerPayout,
+          total: farmerPayout + hydrated.transportFee
         };
       });
   }
@@ -884,20 +1167,12 @@ async function listOrdersForFarmer(farmerId) {
       `SELECT * FROM order_items WHERE order_id = $1 AND farmer_id = $2`,
       [o.id, farmerId]
     );
-    const items = itemRows.map(i => ({
-      productId: i.product_id ? Number(i.product_id) : null,
-      farmerId: i.farmer_id ? Number(i.farmer_id) : null,
-      name: i.name,
-      qty: Number(i.qty),
-      price: Number(i.price)
-    }));
+    const mapped = mapPgOrderRow(o, itemRows);
+    const farmerPayout = mapped.items.reduce((s, i) => s + i.price * i.qty, 0);
     results.push({
-      id: o.id,
-      customerId: Number(o.customer_id),
-      date: o.created_at instanceof Date ? o.created_at.toISOString().slice(0, 10) : String(o.created_at),
-      status: o.status,
-      items,
-      total: items.reduce((s, i) => s + i.price * i.qty, 0)
+      ...mapped,
+      farmerPayout,
+      total: farmerPayout + mapped.transportFee
     });
   }
   return results;
@@ -906,26 +1181,14 @@ async function listOrdersForFarmer(farmerId) {
 async function getOrderById(orderId) {
   if (!usePostgres) {
     const db = readJsonDb();
-    return db.orders.find(o => o.id === orderId) || null;
+    const o = db.orders.find(ord => ord.id === orderId);
+    return o ? hydrateOrderTransparency(o) : null;
   }
   const { rows } = await pool.query('SELECT * FROM orders WHERE id = $1', [orderId]);
   if (!rows[0]) return null;
   const o = rows[0];
   const { rows: itemRows } = await pool.query('SELECT * FROM order_items WHERE order_id = $1', [o.id]);
-  return {
-    id: o.id,
-    customerId: Number(o.customer_id),
-    date: o.created_at instanceof Date ? o.created_at.toISOString().slice(0, 10) : String(o.created_at),
-    status: o.status,
-    total: Number(o.total),
-    items: itemRows.map(i => ({
-      productId: i.product_id ? Number(i.product_id) : null,
-      farmerId: i.farmer_id ? Number(i.farmer_id) : null,
-      name: i.name,
-      qty: Number(i.qty),
-      price: Number(i.price)
-    }))
-  };
+  return mapPgOrderRow(o, itemRows);
 }
 
 async function updateOrderStatus(orderId, status) {
@@ -1084,6 +1347,7 @@ module.exports = {
   listOrdersForFarmer,
   getOrderById,
   updateOrderStatus,
+  payOrder,
   getReviewsForProduct,
   addReview,
   listMandiPrices,

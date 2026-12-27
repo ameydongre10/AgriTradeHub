@@ -56,6 +56,61 @@ function updateCartBadge() {
   $$('.cart-count').forEach(el => { el.textContent = count; });
 }
 
+function getSavedRegion() {
+  try {
+    return JSON.parse(localStorage.getItem('ath_region')) || { state: '', city: '', area: '' };
+  } catch {
+    return { state: '', city: '', area: '' };
+  }
+}
+
+function saveRegion(region) {
+  const clean = {
+    state: String(region.state || '').trim(),
+    city: String(region.city || '').trim(),
+    area: String(region.area || '').trim()
+  };
+  localStorage.setItem('ath_region', JSON.stringify(clean));
+  return clean;
+}
+
+async function detectLiveLocation(btnEl, onDetected) {
+  if (!navigator.geolocation) {
+    showAlert('Geolocation is not supported by your browser. Please select State/City manually.', 'error');
+    return;
+  }
+  const origText = btnEl ? btnEl.textContent : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Detecting...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    async pos => {
+      try {
+        const loc = await API.reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+        const saved = saveRegion(loc);
+        showAlert(`Live location detected: ${[saved.area, saved.city, saved.state].filter(Boolean).join(', ')}`, 'success');
+        if (onDetected) await onDetected(saved);
+      } catch (err) {
+        showAlert(err.message || 'Could not match coordinates to city/state. Please pick manually.', 'error');
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = origText;
+        }
+      }
+    },
+    err => {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+      showAlert(`Location permission denied or unavailable (${err.message}). Please choose State/City manually.`, 'error');
+    },
+    { enableHighAccuracy: false, timeout: 8000 }
+  );
+}
+
 function isFarmerUser() {
   const user = API.getUser();
   return Boolean(user && API.isAuthenticated() && user.role === 'farmer');
@@ -91,41 +146,34 @@ function applyRoleInterface() {
   const page = document.body.dataset.page;
   const currentFile = window.location.pathname.split('/').pop() || 'index.html';
 
-  // Redirect already-logged-in users away from Login / Register pages
   if (loggedIn && page === 'auth') {
     window.location.replace(user.role === 'farmer' ? 'dashboard.html' : 'products.html');
     return false;
   }
 
-  // Farmers cannot access buyer cart or buyer orders pages
   if (loggedIn && user.role === 'farmer' && (page === 'cart' || page === 'orders')) {
     window.location.replace('dashboard.html');
     return false;
   }
 
-  // Build role-specific navigation bar
   const nav = $('.nav');
   const navRight = nav?.querySelector('.nav-right');
   if (nav && navRight) {
-    // Remove existing top-level nav links before nav-right
     [...nav.children].forEach(child => {
       if (!child.classList.contains('nav-right')) child.remove();
     });
 
     const links = [];
     if (loggedIn && user.role === 'farmer') {
-      // Farmer interface: Dashboard + Mandi Prices + Incoming Orders (NO buying/cart links)
       links.push({ href: 'dashboard.html', label: t('nav.dashboard', 'Dashboard'), active: page === 'dashboard' });
       links.push({ href: 'mandi-prices.html', label: t('nav.mandi', 'Mandi Prices'), active: page === 'mandi' });
       links.push({ href: 'dashboard.html#orders', label: t('nav.incoming_orders', 'Incoming Orders'), active: false });
     } else if (loggedIn && user.role === 'customer') {
-      // Customer interface: Home + Browse Products + Mandi Prices + My Orders
       links.push({ href: 'index.html', label: t('nav.home', 'Home'), active: page === 'home' });
       links.push({ href: 'products.html', label: t('nav.products', 'Products'), active: page === 'products' });
       links.push({ href: 'mandi-prices.html', label: t('nav.mandi', 'Mandi Prices'), active: page === 'mandi' });
       links.push({ href: 'orders.html', label: t('nav.my_orders', 'My Orders'), active: page === 'orders' });
     } else {
-      // Guest interface
       links.push({ href: 'index.html', label: t('nav.home', 'Home'), active: page === 'home' });
       links.push({ href: 'products.html', label: t('nav.products', 'Products'), active: page === 'products' });
       links.push({ href: 'mandi-prices.html', label: t('nav.mandi', 'Mandi Prices'), active: page === 'mandi' });
@@ -142,37 +190,32 @@ function applyRoleInterface() {
     });
   }
 
-  // Hide shopping cart completely for farmers
   $$('.cart-badge').forEach(el => {
     el.style.display = loggedIn && user.role === 'farmer' ? 'none' : '';
   });
 
-  // Hide "Become a Seller" / register links in footer for already logged-in users
   if (loggedIn) {
     $$('a[href^="register.html"]').forEach(a => {
       a.style.display = 'none';
     });
   }
 
-  // Adjust Home page hero & sections by role
   if (page === 'home') {
     const heroButtons = $('.hero-buttons');
     const heroTitle = $('.hero-content h1');
     const heroSub = $('.hero-content p');
     if (loggedIn && user.role === 'farmer') {
       if (heroTitle) heroTitle.textContent = `Welcome, ${user.name} (Farmer Portal)`;
-      if (heroSub) heroSub.textContent = 'Manage your farm inventory, keep private stock visible only to you, track incoming buyer orders, and check live mandi rates.';
+      if (heroSub) heroSub.textContent = 'Manage your farm inventory, keep private stock visible only to you, verify regional government prices, and track transparent farmer payouts.';
       if (heroButtons) {
         heroButtons.innerHTML = `
           <a href="dashboard.html" class="btn btn-secondary btn-lg">📊 Open Farmer Dashboard</a>
           <a href="mandi-prices.html" class="btn btn-outline btn-lg">📈 Live Mandi Prices</a>
         `;
       }
-      // Farmers do not see a buyer "Featured Products" storefront on home
       const featuredSection = $('#featured-products');
       if (featuredSection) featuredSection.style.display = 'none';
     } else if (loggedIn && user.role === 'customer') {
-      // Logged-in customer must NEVER see "Start Selling"
       if (heroButtons) {
         heroButtons.innerHTML = `
           <a href="products.html" class="btn btn-secondary btn-lg">${escapeHtml(t('hero.browse', 'Browse Products'))}</a>
@@ -182,7 +225,6 @@ function applyRoleInterface() {
     }
   }
 
-  // Logo destination: farmers go to dashboard, customers/guests go to home
   const logo = $('.logo');
   if (logo && loggedIn && user.role === 'farmer') {
     logo.href = 'dashboard.html';
@@ -195,6 +237,8 @@ function applyRoleInterface() {
 // ===== STATE CACHES =====
 let cachedProducts = [];
 let dashboardProducts = [];
+let regionalGovRecords = [];
+let lastFarmerGovLookup = null;
 
 // ===== MOBILE NAV =====
 document.addEventListener('DOMContentLoaded', () => {
@@ -248,7 +292,8 @@ async function renderMandiPreview() {
   if (!tbody) return;
   let prices = [];
   try {
-    prices = await API.getMandiPrices();
+    const res = await API.getGovPrices();
+    prices = res.records || [];
   } catch {
     prices = MOCK.mandiPrices;
   }
@@ -269,9 +314,9 @@ function setupTestimonials() {
   const container = $('#testimonials .features-grid');
   if (!container) return;
   const testimonials = [
-    { name: 'Rajesh Kumar', role: 'Farmer, Punjab', text: 'AgriTradeHub helped me get fair prices for my produce. No more middlemen!', icon: '👨‍🌾' },
-    { name: 'Priya Sharma', role: 'Customer, Delhi', text: 'Fresh farm produce delivered to my doorstep. Amazing quality and prices!', icon: '👩‍💼' },
-    { name: 'Amit Singh', role: 'Farmer, Maharashtra', text: 'The mandi price feature helps me decide when and where to sell. Very useful!', icon: '👨‍🌾' }
+    { name: 'Rajesh Kumar', role: 'Farmer, Punjab', text: 'AgriTradeHub shows me official gov rates and lets me keep 100% of my produce price!', icon: '👨‍🌾' },
+    { name: 'Priya Sharma', role: 'Customer, Delhi', text: 'Full transport transparency and direct farm produce at fair regional gov-benchmarked prices!', icon: '👩‍💼' },
+    { name: 'Amit Singh', role: 'Farmer, Maharashtra', text: 'Checking live mandi prices by city before listing helps me earn fair value every harvest.', icon: '👨‍🌾' }
   ];
   container.innerHTML = testimonials.map(item => `
     <div class="feature-card">
@@ -283,11 +328,41 @@ function setupTestimonials() {
   `).join('');
 }
 
+function findGovMatchForProduct(product) {
+  if (!regionalGovRecords.length && !product.govModalPrice) return null;
+  const nameLower = String(product.name || '').toLowerCase();
+  const match = regionalGovRecords.find(r => {
+    const c = r.commodity.toLowerCase().split(' ')[0];
+    return nameLower.includes(c) || c.includes(nameLower.split(' ')[0]);
+  });
+  if (match) return match;
+  if (product.govModalPrice > 0) {
+    return {
+      perKgModal: Number(product.govModalPrice),
+      city: product.regionCity || 'Regional',
+      state: product.regionState || 'India',
+      source: product.govSource || 'AGMARKNET Reference'
+    };
+  }
+  return null;
+}
+
 function productCardHtml(p, includeDesc = false) {
   const farmerView = isFarmerUser();
   const privateBadge = p.visibility === 'private'
     ? `<span class="visibility-badge vis-private" style="margin-bottom:8px;">🔒 ${escapeHtml(t('products.private_badge', 'Private (Only Me)'))}</span>`
     : '';
+  const originText = [p.regionCity, p.regionState].filter(Boolean).join(', ');
+  const govMatch = findGovMatchForProduct(p);
+  const govComparisonHtml = govMatch
+    ? `<div style="font-size:0.78rem;margin:4px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+         <span class="gov-tag">🏛️ Gov Modal: ${formatPrice(govMatch.perKgModal)}/${escapeHtml(p.unit)}</span>
+         ${Number(p.price) <= Number(govMatch.perKgModal) * 1.15
+           ? `<span class="gov-tag gov-fair-tag">✅ Fair Rate</span>`
+           : ''}
+       </div>`
+    : '';
+
   const buyButton = farmerView
     ? `<span style="font-size:0.8rem;color:var(--text-light);">Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</span>`
     : `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${p.id})">${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>`;
@@ -297,12 +372,13 @@ function productCardHtml(p, includeDesc = false) {
       <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" class="card-img" loading="lazy">
       <div class="card-body">
         ${privateBadge}
-        <div class="farmer-seller-tag">👨‍🌾 ${escapeHtml(t('products.sold_by', 'Sold by'))}: ${escapeHtml(p.farmer)}</div>
+        <div class="farmer-seller-tag">👨‍🌾 ${escapeHtml(t('products.sold_by', 'Sold by'))}: ${escapeHtml(p.farmer)}${originText ? ` · ${escapeHtml(originText)}` : ''}</div>
         <div class="card-meta">
           <span>📦 ${Number(p.stock)} ${escapeHtml(p.unit)}</span>
           <span class="rating">${renderStars(p.rating)} (${Number(p.reviews) || 0})</span>
         </div>
         <h3 class="card-title">${escapeHtml(p.name)}</h3>
+        ${govComparisonHtml}
         ${includeDesc ? `<p class="card-text">${escapeHtml((p.description || '').slice(0, 60))}...</p>` : ''}
         <div class="card-footer">
           <span class="card-price">${formatPrice(p.price)}/${escapeHtml(p.unit)}</span>
@@ -332,14 +408,75 @@ async function initProducts() {
     }
   }
 
+  setupCustomerRegionBar();
+
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
   if (id) {
     await showProductDetail(parseInt(id, 10));
     return;
   }
+  await refreshRegionalGovContext();
   await loadAndRenderProducts();
   setupProductFilters();
+}
+
+function setupCustomerRegionBar() {
+  const stateEl = $('#cust-state');
+  const cityEl = $('#cust-city');
+  const areaEl = $('#cust-area');
+  const btn = $('#cust-locate-btn');
+  const statusEl = $('#cust-region-status');
+  if (!stateEl || !cityEl) return;
+
+  const saved = getSavedRegion();
+  if (saved.state) stateEl.value = saved.state;
+  if (saved.city) cityEl.value = saved.city;
+  if (areaEl && saved.area) areaEl.value = saved.area;
+
+  const updateLabel = () => {
+    const cur = saveRegion({ state: stateEl.value, city: cityEl.value, area: areaEl?.value || '' });
+    const text = [cur.area, cur.city, cur.state].filter(Boolean).join(', ');
+    if (statusEl) statusEl.textContent = text ? `📍 Region: ${text}` : '';
+  };
+  updateLabel();
+
+  const onRegionChange = async () => {
+    updateLabel();
+    await refreshRegionalGovContext();
+    renderProducts(cachedProducts);
+  };
+
+  stateEl.addEventListener('change', onRegionChange);
+  cityEl.addEventListener('change', onRegionChange);
+  if (areaEl) areaEl.addEventListener('change', onRegionChange);
+
+  if (btn) {
+    btn.addEventListener('click', () => {
+      detectLiveLocation(btn, async loc => {
+        if (loc.state) stateEl.value = loc.state;
+        if (loc.city) cityEl.value = loc.city;
+        if (areaEl && loc.area) areaEl.value = loc.area;
+        updateLabel();
+        await refreshRegionalGovContext();
+        renderProducts(cachedProducts);
+      });
+    });
+  }
+}
+
+async function refreshRegionalGovContext() {
+  const region = getSavedRegion();
+  try {
+    const res = await API.getGovPrices({
+      state: region.state,
+      city: region.city,
+      area: region.area
+    });
+    regionalGovRecords = res.records || [];
+  } catch {
+    regionalGovRecords = [];
+  }
 }
 
 function populateFarmerFilter(products) {
@@ -424,11 +561,19 @@ async function showProductDetail(id) {
   const container = $('#product-grid');
   if (!container) return;
 
+  await refreshRegionalGovContext();
   let p = null;
   let reviews = [];
+  let quote = null;
+  const region = getSavedRegion();
   try {
     p = await API.getProduct(id);
     reviews = await API.getReviews(id);
+    quote = await API.getTransportQuote({
+      items: [{ productId: id, qty: 1 }],
+      deliveryState: region.state,
+      deliveryCity: region.city
+    });
   } catch (err) {
     if (err.status === 403 || err.status === 404) {
       container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Access Restricted</h3><p>${escapeHtml(err.message)}</p><a href="products.html" class="btn btn-primary" style="margin-top:16px;">Back to Products</a></div>`;
@@ -447,6 +592,8 @@ async function showProductDetail(id) {
   const privateNotice = p.visibility === 'private'
     ? `<span class="visibility-badge vis-private" style="margin-bottom:10px;">🔒 Private — Visible to you only</span>`
     : '';
+  const originText = [p.regionArea, p.regionCity, p.regionState].filter(Boolean).join(', ');
+  const govMatch = findGovMatchForProduct(p);
   const farmerView = isFarmerUser();
   const buyActionHtml = farmerView
     ? `<a href="dashboard.html" class="btn btn-primary btn-lg">📊 Back to Farmer Dashboard</a>`
@@ -461,13 +608,23 @@ async function showProductDetail(id) {
       <div>
         ${privateNotice}
         <h1 style="font-size:1.8rem;color:var(--primary-dark);margin-bottom:8px;">${escapeHtml(p.name)}</h1>
-        <div class="farmer-seller-tag">👨‍🌾 ${escapeHtml(t('products.sold_by', 'Sold by'))}: ${escapeHtml(p.farmer)}</div>
+        <div class="farmer-seller-tag">👨‍🌾 ${escapeHtml(t('products.sold_by', 'Sold by'))}: ${escapeHtml(p.farmer)}${originText ? ` (${escapeHtml(originText)})` : ''}</div>
         <div class="card-meta" style="margin-bottom:12px">
+          <span>Quality: ${escapeHtml(p.conditionGrade || 'FAQ')}</span>
           <span class="rating">${renderStars(p.rating)} (${Number(p.reviews) || 0} reviews)</span>
         </div>
         <p style="margin-bottom:16px;color:var(--text-light);">${escapeHtml(p.description)}</p>
-        <div style="font-size:2rem;font-weight:700;color:var(--primary);margin-bottom:20px;">${formatPrice(p.price)}/${escapeHtml(p.unit)}</div>
-        <div style="margin-bottom:20px;color:var(--text-light);">📦 Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</div>
+        <div style="font-size:2rem;font-weight:700;color:var(--primary);margin-bottom:12px;">${formatPrice(p.price)}/${escapeHtml(p.unit)}</div>
+        <div style="margin-bottom:16px;color:var(--text-light);">📦 Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</div>
+
+        <div class="transparency-box" style="margin-bottom:18px;">
+          <strong style="color:var(--primary-dark);display:block;margin-bottom:6px;">🔍 100% Price &amp; Transport Transparency</strong>
+          <div class="transparency-row highlight"><span>👨‍🌾 Farmer receives (100% of item price)</span><span>${formatPrice(p.price)}/${escapeHtml(p.unit)}</span></div>
+          <div class="transparency-row"><span>🏛️ Platform / Middleman Fee</span><span>₹0</span></div>
+          ${govMatch ? `<div class="transparency-row"><span>🏛️ Official Gov Rate (${escapeHtml(govMatch.city || govMatch.state || 'India')})</span><span>${formatPrice(govMatch.perKgModal)}/${escapeHtml(p.unit)} <a href="https://agmarknet.gov.in/" target="_blank" rel="noopener noreferrer" style="color:var(--primary);">↗</a></span></div>` : ''}
+          ${quote ? `<div class="transparency-row"><span>🚚 Est. Transport (${escapeHtml(quote.tierLabel)})</span><span>${formatPrice(quote.transportFee)} (${escapeHtml(quote.eta)})</span></div>` : ''}
+        </div>
+
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
           ${buyActionHtml}
         </div>
@@ -531,7 +688,7 @@ async function showProductDetail(id) {
   }
 }
 
-// ===== CART (CUSTOMER ONLY) =====
+// ===== CART & PAYMENT CHECKOUT (CUSTOMER ONLY) =====
 async function initCart() {
   if (isFarmerUser()) {
     window.location.replace('dashboard.html');
@@ -555,7 +712,7 @@ async function renderCart() {
         updateCartBadge();
       }
     } catch {
-      // keep local cart if offline
+      // keep local cart
     }
   }
 
@@ -584,7 +741,7 @@ async function renderCart() {
         <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}">
         <div class="cart-item-info">
           <h4>${escapeHtml(p.name)}</h4>
-          <p>${formatPrice(p.price)}/${escapeHtml(p.unit)}</p>
+          <p>${formatPrice(p.price)}/${escapeHtml(p.unit)} ${p.farmer ? `· 👨‍🌾 ${escapeHtml(p.farmer)}` : ''}</p>
         </div>
         <div class="cart-item-qty">
           <button onclick="updateCartQty(${item.id}, -1)">−</button>
@@ -598,16 +755,100 @@ async function renderCart() {
   }).join('');
 
   if (summary) {
-    const shipping = subtotal > 500 ? 0 : 49;
-    const total = subtotal + shipping;
+    const region = getSavedRegion();
+    let quote = {
+      farmerPayout: subtotal,
+      transportFee: subtotal >= 1000 ? 0 : 49,
+      platformFee: 0,
+      tierLabel: subtotal >= 1000 ? 'Free Transport (Order ≥ ₹1,000)' : 'Standard Regional Farm Transport',
+      eta: '1–3 days',
+      total: subtotal + (subtotal >= 1000 ? 0 : 49)
+    };
+    try {
+      quote = await API.getTransportQuote({
+        items: cart.map(i => ({ productId: i.id, qty: i.qty })),
+        deliveryState: region.state,
+        deliveryCity: region.city
+      });
+    } catch {
+      // fallback quote above
+    }
+
     summary.innerHTML = `
-      <h3>Order Summary</h3>
-      <div class="summary-row"><span>Subtotal</span><span>${formatPrice(subtotal)}</span></div>
-      <div class="summary-row"><span>Shipping</span><span>${shipping === 0 ? 'FREE' : formatPrice(shipping)}</span></div>
-      <div class="summary-row total"><span>Total</span><span>${formatPrice(total)}</span></div>
-      <button class="btn btn-primary btn-lg btn-block" onclick="checkout()" style="margin-top:20px;">Proceed to Checkout</button>
-      <a href="products.html" class="btn btn-outline btn-sm btn-block" style="margin-top:8px;">Continue Shopping</a>
+      <div class="cart-summary">
+        <h3>Checkout &amp; Cost Transparency</h3>
+
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:0.88rem;">📍 Delivery Location</strong>
+            <button type="button" class="btn btn-outline btn-sm" id="cart-locate-btn" style="padding:3px 8px;font-size:0.78rem;">📍 Live Location</button>
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <select id="cart-state">
+              <option value="">Select State</option>
+              ${['Maharashtra', 'Punjab', 'Delhi', 'UP', 'Karnataka', 'Gujarat', 'Rajasthan', 'Bihar', 'Haryana', 'Tamil Nadu', 'Telangana', 'West Bengal', 'Madhya Pradesh']
+                .map(s => `<option value="${s}" ${region.state === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <input type="text" id="cart-city" value="${escapeHtml(region.city)}" placeholder="City / Town" style="padding:8px 10px;border:1.5px solid var(--gray-light);border-radius:6px;font-size:0.85rem;">
+            <input type="text" id="cart-area" value="${escapeHtml(region.area)}" placeholder="Area / Locality" style="padding:8px 10px;border:1.5px solid var(--gray-light);border-radius:6px;font-size:0.85rem;">
+          </div>
+        </div>
+
+        <div class="transparency-box" style="margin-bottom:14px;">
+          <div class="transparency-row highlight">
+            <span>👨‍🌾 Farmer Direct Payout (100%)</span>
+            <span>${formatPrice(quote.farmerPayout)}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🚚 Transport (${escapeHtml(quote.tierLabel)})</span>
+            <span>${quote.transportFee === 0 ? 'FREE' : formatPrice(quote.transportFee)}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🏛️ Middleman / Platform Fee</span>
+            <span>₹0</span>
+          </div>
+          <div class="transparency-row" style="font-size:0.8rem;color:var(--text-light);">
+            <span>Estimated Delivery</span>
+            <span>${escapeHtml(quote.eta)}</span>
+          </div>
+          <div class="summary-row total" style="margin-top:8px;padding-top:8px;">
+            <span>Total Payable</span>
+            <span>${formatPrice(quote.total)}</span>
+          </div>
+        </div>
+
+        <strong style="font-size:0.88rem;">💳 Select Payment Method</strong>
+        <div class="payment-options">
+          <label class="payment-option"><input type="radio" name="pay-method" value="UPI" checked> 📱 UPI / QR</label>
+          <label class="payment-option"><input type="radio" name="pay-method" value="Card"> 💳 Card</label>
+          <label class="payment-option"><input type="radio" name="pay-method" value="NetBanking"> 🏦 Net Banking</label>
+          <label class="payment-option"><input type="radio" name="pay-method" value="COD"> 💵 Cash on Delivery</label>
+        </div>
+
+        <button class="btn btn-primary btn-lg btn-block" onclick="checkout()">Pay &amp; Place Order (${formatPrice(quote.total)})</button>
+        <a href="products.html" class="btn btn-outline btn-sm btn-block" style="margin-top:8px;">Continue Shopping</a>
+      </div>
     `;
+
+    const stateSel = $('#cart-state');
+    const cityInp = $('#cart-city');
+    const areaInp = $('#cart-area');
+    const locBtn = $('#cart-locate-btn');
+
+    const updateCartRegion = async () => {
+      saveRegion({ state: stateSel.value, city: cityInp.value, area: areaInp.value });
+      await renderCart();
+    };
+    stateSel?.addEventListener('change', updateCartRegion);
+    cityInp?.addEventListener('change', updateCartRegion);
+    areaInp?.addEventListener('change', () => saveRegion({ state: stateSel.value, city: cityInp.value, area: areaInp.value }));
+    locBtn?.addEventListener('click', () => {
+      detectLiveLocation(locBtn, async () => {
+        await renderCart();
+      });
+    });
   }
 }
 
@@ -679,19 +920,64 @@ async function checkout() {
   const cart = getCart();
   if (cart.length === 0) return;
 
+  const paymentMethod = $('input[name="pay-method"]:checked')?.value || 'UPI';
+  const region = saveRegion({
+    state: $('#cart-state')?.value || getSavedRegion().state,
+    city: $('#cart-city')?.value || getSavedRegion().city,
+    area: $('#cart-area')?.value || getSavedRegion().area
+  });
+
   const items = cart.map(i => ({ productId: i.id, qty: i.qty }));
   try {
-    await API.placeOrder({ items });
+    await API.placeOrder({
+      items,
+      paymentMethod,
+      deliveryState: region.state,
+      deliveryCity: region.city,
+      deliveryArea: region.area
+    });
     localStorage.removeItem('ath_cart');
     updateCartBadge();
-    showAlert('Order placed successfully! 🎉', 'success');
+    showAlert(
+      paymentMethod === 'COD'
+        ? 'Order placed with Cash on Delivery! 🎉'
+        : `Payment successful via ${paymentMethod}! Order placed 🎉`,
+      'success'
+    );
     setTimeout(() => { window.location.href = 'orders.html'; }, 1200);
   } catch (err) {
     showAlert(err.message || 'Checkout failed. Please check your connection.', 'error');
   }
 }
 
-// ===== ORDERS (CUSTOMER) =====
+// ===== ORDERS & TRANSPARENT TRACKING (CUSTOMER) =====
+function trackingStepsHtml(status) {
+  if (status === 'cancelled') {
+    return `<div style="margin:10px 0;padding:8px 12px;border-radius:6px;background:#fbe9e7;color:#c62828;font-size:0.84rem;font-weight:600;">❌ Order Cancelled</div>`;
+  }
+  const steps = ['pending', 'confirmed', 'shipped', 'delivered'];
+  const labels = ['1. Placed', '2. Confirmed', '3. In Transport', '4. Delivered'];
+  const idx = Math.max(0, steps.indexOf(status));
+  return `
+    <div class="tracking-steps">
+      ${steps.map((s, i) => {
+        const cls = i < idx ? 'done' : i === idx ? 'active' : '';
+        return `<div class="track-step ${cls}">${labels[i]}</div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+async function payPendingOrder(orderId, method) {
+  try {
+    await API.payOrder(orderId, method);
+    showAlert(`Payment completed for ${orderId} via ${method}!`, 'success');
+    await renderOrders();
+  } catch (err) {
+    showAlert(err.message || 'Payment failed', 'error');
+  }
+}
+
 async function initOrders() {
   if (isFarmerUser()) {
     window.location.replace('dashboard.html#orders');
@@ -722,26 +1008,65 @@ async function renderOrders() {
     return;
   }
 
-  container.innerHTML = orders.map(o => `
-    <div class="order-card">
-      <div class="order-header">
-        <div>
-          <span class="order-id">${escapeHtml(o.id)}</span>
-          <span style="margin-left:12px;font-size:0.9rem;color:var(--text-light);">${escapeHtml(o.date)}</span>
-        </div>
-        <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status.charAt(0).toUpperCase() + o.status.slice(1))}</span>
-      </div>
-      <div class="order-items">
-        ${o.items.map(i => `
-          <div class="order-item">
-            <span>${escapeHtml(i.name)} × ${Number(i.qty)}</span>
-            <span>${formatPrice(Number(i.price) * Number(i.qty))}</span>
+  container.innerHTML = orders.map(o => {
+    const isPaid = o.paymentStatus === 'paid';
+    const payBadge = isPaid
+      ? `<span class="payment-badge pay-paid">✅ Paid (${escapeHtml(o.paymentMethod)}${o.paymentRef ? ` · ${escapeHtml(o.paymentRef)}` : ''})</span>`
+      : `<span class="payment-badge pay-pending">💳 ${escapeHtml(o.paymentMethod === 'COD' ? 'Cash on Delivery (Unpaid)' : 'Payment Pending')}</span>`;
+    const deliveryLoc = [o.deliveryArea, o.deliveryCity, o.deliveryState].filter(Boolean).join(', ');
+    const payNowActions = !isPaid && o.status !== 'cancelled'
+      ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+           <span style="font-size:0.84rem;color:var(--text-light);">Pay online now:</span>
+           <button class="btn btn-primary btn-sm" onclick="payPendingOrder('${escapeHtml(o.id)}', 'UPI')">📱 Pay via UPI</button>
+           <button class="btn btn-outline btn-sm" onclick="payPendingOrder('${escapeHtml(o.id)}', 'Card')">💳 Pay via Card</button>
+         </div>`
+      : '';
+
+    return `
+      <div class="order-card">
+        <div class="order-header">
+          <div>
+            <span class="order-id">${escapeHtml(o.id)}</span>
+            <span style="margin-left:12px;font-size:0.9rem;color:var(--text-light);">${escapeHtml(o.date)}</span>
           </div>
-        `).join('')}
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            ${payBadge}
+            <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status.charAt(0).toUpperCase() + o.status.slice(1))}</span>
+          </div>
+        </div>
+
+        ${trackingStepsHtml(o.status)}
+
+        <div class="order-items">
+          ${o.items.map(i => `
+            <div class="order-item">
+              <span>${escapeHtml(i.name)} × ${Number(i.qty)}</span>
+              <span>${formatPrice(Number(i.price) * Number(i.qty))}</span>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="transparency-box">
+          <div class="transparency-row highlight">
+            <span>👨‍🌾 Farmer Direct Payout (100% produce value)</span>
+            <span>${formatPrice(o.farmerPayout)}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🚚 Transport / Logistics (${escapeHtml(o.transportLabel || 'Farm Transport')})</span>
+            <span>${o.transportFee === 0 ? 'FREE' : formatPrice(o.transportFee)}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🏛️ Platform / Middleman Fee</span>
+            <span>₹0</span>
+          </div>
+          ${deliveryLoc ? `<div class="transparency-row"><span>📍 Delivery Destination</span><span>${escapeHtml(deliveryLoc)}</span></div>` : ''}
+        </div>
+
+        ${payNowActions}
+        <div class="order-total">Total Paid / Payable: ${formatPrice(o.total)}</div>
       </div>
-      <div class="order-total">Total: ${formatPrice(o.total)}</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 // ===== LOGIN / REGISTER =====
@@ -848,10 +1173,92 @@ function setupDashboardNav() {
   }
 }
 
+async function fetchFarmerGovBenchmark() {
+  const box = $('#farmer-gov-content');
+  if (!box) return;
+  const commodity = $('#prod-name')?.value.trim() || $('#prod-category')?.value || '';
+  const state = $('#prod-state')?.value || '';
+  const city = $('#prod-city')?.value.trim() || '';
+  const area = $('#prod-area')?.value.trim() || '';
+  const condition = $('#prod-condition')?.value || 'FAQ (Fair Average Quality)';
+
+  box.innerHTML = 'Checking official AGMARKNET rates for your region...';
+  try {
+    const res = await API.getGovPrices({ state, city, area, commodity, condition });
+    const records = res.records || [];
+    if (!records.length) {
+      box.innerHTML = 'No exact regional match found. Try choosing your State or a standard commodity name (e.g. Wheat, Tomato, Onion, Rice).';
+      lastFarmerGovLookup = null;
+      return;
+    }
+    const top = records[0];
+    lastFarmerGovLookup = top;
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;">
+        <div>
+          <strong>${escapeHtml(top.commodity)}</strong> (${escapeHtml(top.variety)}) · <span>${escapeHtml(top.market)}, ${escapeHtml(top.state)}</span><br>
+          <span style="font-size:0.85rem;color:var(--text-light);">
+            Gov Min: <strong>₹${top.perKgMin}/kg</strong> ·
+            Gov Modal: <strong style="color:var(--primary-dark);">₹${top.perKgModal}/kg</strong> (₹${top.modalPrice}/qtl) ·
+            Gov Max: <strong>₹${top.perKgMax}/kg</strong> ·
+            Date: ${escapeHtml(top.arrivalDate)}
+          </span><br>
+          <span class="gov-tag" style="margin-top:6px;">${escapeHtml(top.source)}</span>
+          <a href="${escapeHtml(top.officialUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--primary);margin-left:8px;">Verify on agmarknet.gov.in ↗</a>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="apply-gov-price-btn">
+          Apply Fair Gov Price (₹${top.recommendedFarmerPrice}/kg)
+        </button>
+      </div>
+    `;
+
+    $('#apply-gov-price-btn')?.addEventListener('click', () => {
+      const priceInput = $('#prod-price');
+      if (priceInput) {
+        priceInput.value = top.recommendedFarmerPrice;
+        showAlert(`Applied Gov regional modal rate ₹${top.recommendedFarmerPrice}/kg`, 'success');
+      }
+    });
+  } catch (err) {
+    box.innerHTML = `Could not fetch gov rate: ${escapeHtml(err.message)}`;
+  }
+}
+
 function setupFarmerProductForm() {
   const form = $('#farmer-product-form');
   const cancelBtn = $('#prod-cancel-btn');
+  const locateBtn = $('#farmer-locate-btn');
+  const checkGovBtn = $('#check-gov-rate-btn');
   if (!form) return;
+
+  const savedRegion = getSavedRegion();
+  if (savedRegion.state && $('#prod-state')) $('#prod-state').value = savedRegion.state;
+  if (savedRegion.city && $('#prod-city')) $('#prod-city').value = savedRegion.city;
+  if (savedRegion.area && $('#prod-area')) $('#prod-area').value = savedRegion.area;
+
+  if (locateBtn) {
+    locateBtn.addEventListener('click', () => {
+      detectLiveLocation(locateBtn, async loc => {
+        if (loc.state && $('#prod-state')) $('#prod-state').value = loc.state;
+        if (loc.city && $('#prod-city')) $('#prod-city').value = loc.city;
+        if (loc.area && $('#prod-area')) $('#prod-area').value = loc.area;
+        await fetchFarmerGovBenchmark();
+      });
+    });
+  }
+
+  checkGovBtn?.addEventListener('click', fetchFarmerGovBenchmark);
+  $('#prod-state')?.addEventListener('change', fetchFarmerGovBenchmark);
+  $('#prod-condition')?.addEventListener('change', fetchFarmerGovBenchmark);
+  $('#prod-category')?.addEventListener('change', fetchFarmerGovBenchmark);
+
+  let timer = null;
+  $('#prod-name')?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(fetchFarmerGovBenchmark, 400);
+  });
+
+  fetchFarmerGovBenchmark();
 
   if (cancelBtn) {
     cancelBtn.addEventListener('click', resetFarmerProductForm);
@@ -863,6 +1270,12 @@ function setupFarmerProductForm() {
     const payload = {
       name: $('#prod-name').value.trim(),
       category: $('#prod-category').value,
+      conditionGrade: $('#prod-condition')?.value || 'FAQ (Fair Average Quality)',
+      regionState: $('#prod-state')?.value || '',
+      regionCity: $('#prod-city')?.value.trim() || '',
+      regionArea: $('#prod-area')?.value.trim() || '',
+      govModalPrice: lastFarmerGovLookup ? lastFarmerGovLookup.perKgModal : 0,
+      govSource: lastFarmerGovLookup ? lastFarmerGovLookup.source : 'AGMARKNET Reference Benchmark (India)',
       price: Number($('#prod-price').value),
       unit: $('#prod-unit').value,
       stock: Number($('#prod-stock').value),
@@ -904,6 +1317,10 @@ function resetFarmerProductForm() {
   form.reset();
   $('#prod-id').value = '';
   $('#prod-visibility').value = 'private';
+  const savedRegion = getSavedRegion();
+  if (savedRegion.state && $('#prod-state')) $('#prod-state').value = savedRegion.state;
+  if (savedRegion.city && $('#prod-city')) $('#prod-city').value = savedRegion.city;
+  if (savedRegion.area && $('#prod-area')) $('#prod-area').value = savedRegion.area;
   $('#product-form-title').textContent = t('dash.add_title', 'Add New Product');
   $('#prod-submit-btn').textContent = t('dash.save_product', 'Save Product');
   $('#prod-cancel-btn').style.display = 'none';
@@ -915,6 +1332,10 @@ function editFarmerProduct(id) {
   $('#prod-id').value = p.id;
   $('#prod-name').value = p.name;
   $('#prod-category').value = p.category;
+  if ($('#prod-condition')) $('#prod-condition').value = p.conditionGrade || 'FAQ (Fair Average Quality)';
+  if ($('#prod-state')) $('#prod-state').value = p.regionState || '';
+  if ($('#prod-city')) $('#prod-city').value = p.regionCity || '';
+  if ($('#prod-area')) $('#prod-area').value = p.regionArea || '';
   $('#prod-price').value = p.price;
   $('#prod-unit').value = p.unit;
   $('#prod-stock').value = p.stock;
@@ -926,6 +1347,7 @@ function editFarmerProduct(id) {
   $('#prod-cancel-btn').style.display = 'inline-flex';
   $('#add-product')?.scrollIntoView({ behavior: 'smooth' });
   $('#prod-name')?.focus();
+  fetchFarmerGovBenchmark();
 }
 
 async function toggleProductVisibility(id) {
@@ -1014,10 +1436,17 @@ function renderDashboardProducts(products) {
     const visBadge = isPrivate
       ? `<span class="visibility-badge vis-private">🔒 Only Me</span>`
       : `<span class="visibility-badge vis-public">🌐 Public</span>`;
+    const region = [p.regionCity, p.regionState].filter(Boolean).join(', ');
     return `
       <tr>
-        <td>${escapeHtml(p.name)}</td>
-        <td>${formatPrice(p.price)}/${escapeHtml(p.unit)}</td>
+        <td>
+          <strong>${escapeHtml(p.name)}</strong>
+          ${region ? `<br><small style="color:var(--text-light);">📍 ${escapeHtml(region)}</small>` : ''}
+        </td>
+        <td>
+          ${formatPrice(p.price)}/${escapeHtml(p.unit)}
+          ${p.govModalPrice > 0 ? `<br><small style="color:var(--primary-dark);">Gov: ${formatPrice(p.govModalPrice)}/${escapeHtml(p.unit)}</small>` : ''}
+        </td>
         <td>${Number(p.stock)}</td>
         <td>${visBadge}</td>
         <td>${Number(p.rating) || 0} ★</td>
@@ -1038,58 +1467,125 @@ function renderDashboardOrders(orders) {
     container.innerHTML = `<div class="empty-state" style="padding:24px;"><p>No incoming orders for your products yet.</p></div>`;
     return;
   }
-  container.innerHTML = orders.map(o => `
-    <div class="order-card" style="margin-bottom:12px;">
-      <div class="order-header">
-        <div>
-          <span class="order-id">${escapeHtml(o.id)}</span>
-          <span style="margin-left:10px;font-size:0.85rem;color:var(--text-light);">${escapeHtml(o.date)}</span>
+  container.innerHTML = orders.map(o => {
+    const dest = [o.deliveryArea, o.deliveryCity, o.deliveryState].filter(Boolean).join(', ');
+    const payStatus = o.paymentStatus === 'paid'
+      ? `✅ Paid (${escapeHtml(o.paymentMethod)})`
+      : `💳 ${escapeHtml(o.paymentMethod || 'Pending')}`;
+    return `
+      <div class="order-card" style="margin-bottom:12px;">
+        <div class="order-header">
+          <div>
+            <span class="order-id">${escapeHtml(o.id)}</span>
+            <span style="margin-left:10px;font-size:0.85rem;color:var(--text-light);">${escapeHtml(o.date)} · ${payStatus}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
+            <select onchange="updateFarmerOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:4px 8px;border-radius:6px;border:1px solid var(--gray-light);font-size:0.82rem;">
+              ${['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map(st =>
+                `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`
+              ).join('')}
+            </select>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
-          <select onchange="updateFarmerOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:4px 8px;border-radius:6px;border:1px solid var(--gray-light);font-size:0.82rem;">
-            ${['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map(st =>
-              `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`
-            ).join('')}
-          </select>
+        <div style="font-size:0.9rem;color:var(--text-light);margin-bottom:8px;">
+          ${o.items.map(i => `${escapeHtml(i.name)} × ${Number(i.qty)}`).join(', ')}
+        </div>
+        <div class="transparency-box">
+          <div class="transparency-row highlight">
+            <span>👨‍🌾 Your Farmer Payout (100% produce value)</span>
+            <span>${formatPrice(o.farmerPayout)}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🚚 Transport Fee (charged to buyer for logistics)</span>
+            <span>${formatPrice(o.transportFee)}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🏛️ Platform Commission</span>
+            <span>₹0</span>
+          </div>
+          ${dest ? `<div class="transparency-row"><span>📍 Delivery To</span><span>${escapeHtml(dest)}</span></div>` : ''}
         </div>
       </div>
-      <div style="font-size:0.9rem;color:var(--text-light);">
-        ${o.items.map(i => `${escapeHtml(i.name)} × ${Number(i.qty)}`).join(', ')} · <strong>${formatPrice(o.total)}</strong>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
-// ===== MANDI PRICES =====
+// ===== MANDI & OFFICIAL GOV REGIONAL PRICES =====
 async function initMandiPrices() {
-  await loadAndRenderMandi();
+  const saved = getSavedRegion();
+  if (saved.state && $('#mandi-state')) $('#mandi-state').value = saved.state;
+  if (saved.city && $('#mandi-city')) $('#mandi-city').value = saved.city;
+
+  const locateBtn = $('#mandi-locate-btn');
+  locateBtn?.addEventListener('click', () => {
+    detectLiveLocation(locateBtn, async loc => {
+      if (loc.state && $('#mandi-state')) $('#mandi-state').value = loc.state;
+      if (loc.city && $('#mandi-city')) $('#mandi-city').value = loc.city;
+      await loadAndRenderMandi({
+        commodity: $('#mandi-search')?.value.trim() || '',
+        state: $('#mandi-state')?.value || '',
+        city: $('#mandi-city')?.value.trim() || '',
+        condition: $('#mandi-condition')?.value || 'FAQ (Fair Average Quality)'
+      });
+    });
+  });
+
+  await loadAndRenderMandi({
+    state: $('#mandi-state')?.value || '',
+    city: $('#mandi-city')?.value.trim() || '',
+    condition: $('#mandi-condition')?.value || 'FAQ (Fair Average Quality)'
+  });
   setupMandiFilters();
 }
 
 async function loadAndRenderMandi(filters = {}) {
   const tbody = $('#mandi-table tbody');
+  const sourceBadge = $('#mandi-gov-source');
   if (!tbody) return;
   let prices = [];
+  let sourceLabel = 'AGMARKNET Reference Benchmark';
   try {
-    prices = await API.getMandiPrices(filters);
+    const res = await API.getGovPrices({
+      commodity: filters.commodity || filters.q || '',
+      state: filters.state || '',
+      city: filters.city || '',
+      condition: filters.condition || 'FAQ (Fair Average Quality)'
+    });
+    prices = res.records || [];
+    sourceLabel = res.source || sourceLabel;
   } catch {
     prices = MOCK.mandiPrices.filter(m => {
-      if (filters.q && !m.commodity.toLowerCase().includes(filters.q.toLowerCase())) return false;
+      const q = (filters.commodity || filters.q || '').toLowerCase();
+      if (q && !m.commodity.toLowerCase().includes(q)) return false;
       if (filters.state && m.state !== filters.state) return false;
       return true;
-    });
+    }).map(m => ({
+      ...m,
+      variety: 'Local',
+      perKgModal: Number((m.modalPrice / 100).toFixed(2)),
+      arrivalDate: new Date().toISOString().slice(0, 10)
+    }));
   }
+
+  if (sourceBadge) sourceBadge.textContent = `Source: ${sourceLabel}`;
+
+  if (!prices.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:24px;">No official mandi records matched this filter.</td></tr>`;
+    return;
+  }
+
   tbody.innerHTML = prices.map(m => {
     const trendClass = m.trend === 'up' ? 'price-up' : m.trend === 'down' ? 'price-down' : 'price-stable';
     const arrow = m.trend === 'up' ? '▲' : m.trend === 'down' ? '▼' : '◆';
     return `<tr>
-      <td>${escapeHtml(m.commodity)}</td>
+      <td><strong>${escapeHtml(m.commodity)}</strong><br><small style="color:var(--text-light);">${escapeHtml(m.variety || 'FAQ')}</small></td>
       <td>${escapeHtml(m.market)}</td>
       <td>${escapeHtml(m.state)}</td>
       <td>${formatPrice(m.minPrice)}</td>
       <td>${formatPrice(m.maxPrice)}</td>
-      <td class="${trendClass}">${formatPrice(m.modalPrice)} ${arrow}</td>
+      <td class="${trendClass}">${formatPrice(m.modalPrice)} ${arrow}<br><small>(₹${m.perKgModal ?? (m.modalPrice / 100).toFixed(2)}/kg)</small></td>
+      <td>${escapeHtml(m.arrivalDate || '')}</td>
     </tr>`;
   }).join('');
 }
@@ -1097,22 +1593,25 @@ async function loadAndRenderMandi(filters = {}) {
 function setupMandiFilters() {
   const search = $('#mandi-search');
   const stateFilter = $('#mandi-state');
+  const cityFilter = $('#mandi-city');
+  const conditionFilter = $('#mandi-condition');
   if (!search || !stateFilter) return;
 
   const trigger = () => loadAndRenderMandi({
-    q: search.value.trim(),
-    state: stateFilter.value
+    commodity: search.value.trim(),
+    state: stateFilter.value,
+    city: cityFilter?.value.trim() || '',
+    condition: conditionFilter?.value || 'FAQ (Fair Average Quality)'
   });
 
   search.addEventListener('input', trigger);
   stateFilter.addEventListener('change', trigger);
+  cityFilter?.addEventListener('input', trigger);
+  conditionFilter?.addEventListener('change', trigger);
 }
 
 // ===== INIT =====
 document.addEventListener('DOMContentLoaded', () => {
-  if (!API.isAuthenticated() && document.body.dataset.page === 'dashboard') {
-    // Allow initDashboard to render the Farmer login prompt
-  }
   const page = document.body.dataset.page;
   if (page === 'home') initHome();
   else if (page === 'products') initProducts();

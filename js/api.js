@@ -147,6 +147,14 @@ const API = {
     return this.put(`/orders/${id}/status`, { status });
   },
 
+  async payOrder(id, paymentMethod) {
+    return this.post(`/orders/${id}/pay`, { paymentMethod });
+  },
+
+  async getTransportQuote(payload) {
+    return this.post('/transport/quote', payload);
+  },
+
   // Reviews
   async getReviews(productId) {
     return this.get(`/products/${productId}/reviews`);
@@ -156,11 +164,21 @@ const API = {
     return this.post(`/products/${productId}/reviews`, review);
   },
 
-  // Mandi Prices
+  // Mandi & Official Government Regional Prices
   async getMandiPrices(params = {}) {
     const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null));
     const q = new URLSearchParams(clean).toString();
     return this.get(`/mandi${q ? '?' + q : ''}`);
+  },
+
+  async getGovPrices(params = {}) {
+    const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+    const q = new URLSearchParams(clean).toString();
+    return this.get(`/gov-prices${q ? '?' + q : ''}`);
+  },
+
+  async reverseGeocode(lat, lon) {
+    return this.get(`/location/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
   },
 
   // Dashboard (owner-scoped)
