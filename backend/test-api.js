@@ -110,16 +110,23 @@ async function runTests() {
     assert.equal(orderRes.status, 201);
     assert.equal(orderRes.data.status, 'pending');
 
-    // 9. Mandi prices endpoint works
+    // 9. Farmer cannot buy products (cart/orders are customer-only)
+    const farmerCart = await api('POST', '/cart', { productId: secretId, quantity: 1 }, anitaToken);
+    assert.equal(farmerCart.status, 403);
+
+    const farmerOrder = await api('POST', '/orders', { items: [{ productId: secretId, qty: 1 }] }, anitaToken);
+    assert.equal(farmerOrder.status, 403);
+
+    // 10. Mandi prices endpoint works
     const mandi = await api('GET', '/mandi?state=Punjab');
     assert.equal(mandi.status, 200);
     assert.equal(mandi.data.length > 0, true);
 
-    // 10. Rajesh can delete his product
+    // 11. Rajesh can delete his product
     const del = await api('DELETE', `/products/${secretId}`, null, rajeshToken);
     assert.equal(del.status, 200);
 
-    console.log('ALL BACKEND TESTS PASSED (10/10 scenarios verified)');
+    console.log('ALL BACKEND TESTS PASSED (11/11 scenarios verified)');
   } finally {
     server.close();
     if (fs.existsSync(tempDbPath)) fs.unlinkSync(tempDbPath);

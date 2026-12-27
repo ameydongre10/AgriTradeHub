@@ -56,14 +56,25 @@ function updateCartBadge() {
   $$('.cart-count').forEach(el => { el.textContent = count; });
 }
 
+function isFarmerUser() {
+  const user = API.getUser();
+  return Boolean(user && API.isAuthenticated() && user.role === 'farmer');
+}
+
+function isCustomerUser() {
+  const user = API.getUser();
+  return Boolean(user && API.isAuthenticated() && user.role === 'customer');
+}
+
 function updateUserUI() {
   const user = API.getUser();
   $$('.auth-buttons').forEach(el => {
-    if (user) {
-      const dashLink = user.role === 'farmer'
-        ? `<a href="dashboard.html" class="btn btn-outline btn-sm">${escapeHtml(user.name)}</a>`
-        : `<span class="btn btn-outline btn-sm" style="cursor:default;">${escapeHtml(user.name)}</span>`;
-      el.innerHTML = `${dashLink}
+    if (user && API.isAuthenticated()) {
+      const roleLabel = user.role === 'farmer' ? '👨‍🌾' : '👤';
+      const profileBadge = user.role === 'farmer'
+        ? `<a href="dashboard.html" class="btn btn-outline btn-sm">${roleLabel} ${escapeHtml(user.name)}</a>`
+        : `<span class="btn btn-outline btn-sm" style="cursor:default;">${roleLabel} ${escapeHtml(user.name)}</span>`;
+      el.innerHTML = `${profileBadge}
                       <button class="btn btn-sm btn-danger" onclick="API.logout()">${escapeHtml(t('nav.logout', 'Logout'))}</button>`;
     } else {
       el.innerHTML = `<a href="login.html" class="btn btn-outline btn-sm">${escapeHtml(t('nav.login', 'Login'))}</a>
@@ -73,22 +84,131 @@ function updateUserUI() {
   updateCartBadge();
 }
 
+// Separate Farmer vs Customer navigation & page guards
+function applyRoleInterface() {
+  const user = API.getUser();
+  const loggedIn = Boolean(user && API.isAuthenticated());
+  const page = document.body.dataset.page;
+  const currentFile = window.location.pathname.split('/').pop() || 'index.html';
+
+  // Redirect already-logged-in users away from Login / Register pages
+  if (loggedIn && page === 'auth') {
+    window.location.replace(user.role === 'farmer' ? 'dashboard.html' : 'products.html');
+    return false;
+  }
+
+  // Farmers cannot access buyer cart or buyer orders pages
+  if (loggedIn && user.role === 'farmer' && (page === 'cart' || page === 'orders')) {
+    window.location.replace('dashboard.html');
+    return false;
+  }
+
+  // Build role-specific navigation bar
+  const nav = $('.nav');
+  const navRight = nav?.querySelector('.nav-right');
+  if (nav && navRight) {
+    // Remove existing top-level nav links before nav-right
+    [...nav.children].forEach(child => {
+      if (!child.classList.contains('nav-right')) child.remove();
+    });
+
+    const links = [];
+    if (loggedIn && user.role === 'farmer') {
+      // Farmer interface: Dashboard + Mandi Prices + Incoming Orders (NO buying/cart links)
+      links.push({ href: 'dashboard.html', label: t('nav.dashboard', 'Dashboard'), active: page === 'dashboard' });
+      links.push({ href: 'mandi-prices.html', label: t('nav.mandi', 'Mandi Prices'), active: page === 'mandi' });
+      links.push({ href: 'dashboard.html#orders', label: t('nav.incoming_orders', 'Incoming Orders'), active: false });
+    } else if (loggedIn && user.role === 'customer') {
+      // Customer interface: Home + Browse Products + Mandi Prices + My Orders
+      links.push({ href: 'index.html', label: t('nav.home', 'Home'), active: page === 'home' });
+      links.push({ href: 'products.html', label: t('nav.products', 'Products'), active: page === 'products' });
+      links.push({ href: 'mandi-prices.html', label: t('nav.mandi', 'Mandi Prices'), active: page === 'mandi' });
+      links.push({ href: 'orders.html', label: t('nav.my_orders', 'My Orders'), active: page === 'orders' });
+    } else {
+      // Guest interface
+      links.push({ href: 'index.html', label: t('nav.home', 'Home'), active: page === 'home' });
+      links.push({ href: 'products.html', label: t('nav.products', 'Products'), active: page === 'products' });
+      links.push({ href: 'mandi-prices.html', label: t('nav.mandi', 'Mandi Prices'), active: page === 'mandi' });
+      links.push({ href: 'orders.html', label: t('nav.orders', 'Orders'), active: page === 'orders' });
+    }
+
+    links.forEach(item => {
+      const a = document.createElement('a');
+      a.href = item.href;
+      a.textContent = item.label;
+      if (item.active || currentFile === item.href) a.classList.add('active');
+      a.addEventListener('click', () => nav.classList.remove('open'));
+      nav.insertBefore(a, navRight);
+    });
+  }
+
+  // Hide shopping cart completely for farmers
+  $$('.cart-badge').forEach(el => {
+    el.style.display = loggedIn && user.role === 'farmer' ? 'none' : '';
+  });
+
+  // Hide "Become a Seller" / register links in footer for already logged-in users
+  if (loggedIn) {
+    $$('a[href^="register.html"]').forEach(a => {
+      a.style.display = 'none';
+    });
+  }
+
+  // Adjust Home page hero & sections by role
+  if (page === 'home') {
+    const heroButtons = $('.hero-buttons');
+    const heroTitle = $('.hero-content h1');
+    const heroSub = $('.hero-content p');
+    if (loggedIn && user.role === 'farmer') {
+      if (heroTitle) heroTitle.textContent = `Welcome, ${user.name} (Farmer Portal)`;
+      if (heroSub) heroSub.textContent = 'Manage your farm inventory, keep private stock visible only to you, track incoming buyer orders, and check live mandi rates.';
+      if (heroButtons) {
+        heroButtons.innerHTML = `
+          <a href="dashboard.html" class="btn btn-secondary btn-lg">📊 Open Farmer Dashboard</a>
+          <a href="mandi-prices.html" class="btn btn-outline btn-lg">📈 Live Mandi Prices</a>
+        `;
+      }
+      // Farmers do not see a buyer "Featured Products" storefront on home
+      const featuredSection = $('#featured-products');
+      if (featuredSection) featuredSection.style.display = 'none';
+    } else if (loggedIn && user.role === 'customer') {
+      // Logged-in customer must NEVER see "Start Selling"
+      if (heroButtons) {
+        heroButtons.innerHTML = `
+          <a href="products.html" class="btn btn-secondary btn-lg">${escapeHtml(t('hero.browse', 'Browse Products'))}</a>
+          <a href="orders.html" class="btn btn-outline btn-lg">${escapeHtml(t('nav.my_orders', 'My Orders'))}</a>
+        `;
+      }
+    }
+  }
+
+  // Logo destination: farmers go to dashboard, customers/guests go to home
+  const logo = $('.logo');
+  if (logo && loggedIn && user.role === 'farmer') {
+    logo.href = 'dashboard.html';
+  }
+
+  updateUserUI();
+  return true;
+}
+
 // ===== STATE CACHES =====
 let cachedProducts = [];
 let dashboardProducts = [];
 
 // ===== MOBILE NAV =====
 document.addEventListener('DOMContentLoaded', () => {
-  updateUserUI();
+  const shouldContinue = applyRoleInterface();
+  if (!shouldContinue) return;
+
   const toggle = $('.mobile-toggle');
   const nav = $('.nav');
   if (toggle && nav) {
     toggle.addEventListener('click', () => nav.classList.toggle('open'));
   }
-  $$('.nav a').forEach(a => a.addEventListener('click', () => nav?.classList.remove('open')));
 
   window.addEventListener('ath:langchange', () => {
-    updateUserUI();
+    applyRoleInterface();
     const page = document.body.dataset.page;
     if (page === 'products' && cachedProducts.length) renderProducts(cachedProducts);
     if (page === 'dashboard') {
@@ -103,7 +223,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ===== HOME PAGE =====
 async function initHome() {
-  await Promise.all([renderFeaturedProducts(), renderMandiPreview()]);
+  if (!isFarmerUser()) {
+    await renderFeaturedProducts();
+  }
+  await renderMandiPreview();
   setupTestimonials();
 }
 
@@ -161,23 +284,29 @@ function setupTestimonials() {
 }
 
 function productCardHtml(p, includeDesc = false) {
+  const farmerView = isFarmerUser();
   const privateBadge = p.visibility === 'private'
     ? `<span class="visibility-badge vis-private" style="margin-bottom:8px;">🔒 ${escapeHtml(t('products.private_badge', 'Private (Only Me)'))}</span>`
     : '';
+  const buyButton = farmerView
+    ? `<span style="font-size:0.8rem;color:var(--text-light);">Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</span>`
+    : `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${p.id})">${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>`;
+
   return `
     <div class="card product-card" onclick="viewProduct(${p.id})">
       <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" class="card-img" loading="lazy">
       <div class="card-body">
         ${privateBadge}
+        <div class="farmer-seller-tag">👨‍🌾 ${escapeHtml(t('products.sold_by', 'Sold by'))}: ${escapeHtml(p.farmer)}</div>
         <div class="card-meta">
-          <span>👨‍🌾 ${escapeHtml(p.farmer)}</span>
+          <span>📦 ${Number(p.stock)} ${escapeHtml(p.unit)}</span>
           <span class="rating">${renderStars(p.rating)} (${Number(p.reviews) || 0})</span>
         </div>
         <h3 class="card-title">${escapeHtml(p.name)}</h3>
         ${includeDesc ? `<p class="card-text">${escapeHtml((p.description || '').slice(0, 60))}...</p>` : ''}
         <div class="card-footer">
           <span class="card-price">${formatPrice(p.price)}/${escapeHtml(p.unit)}</span>
-          <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${p.id})">${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>
+          ${buyButton}
         </div>
       </div>
     </div>
@@ -190,6 +319,19 @@ function viewProduct(id) {
 
 // ===== PRODUCT LISTING =====
 async function initProducts() {
+  if (isFarmerUser()) {
+    const section = $('.section');
+    if (section && !$('.role-banner')) {
+      const banner = document.createElement('div');
+      banner.className = 'role-banner';
+      banner.innerHTML = `
+        <span>👨‍🌾 Logged in as <strong>Farmer</strong>. Buying is disabled for farmer accounts — manage your inventory in the Farmer Dashboard.</span>
+        <a href="dashboard.html" class="btn btn-primary btn-sm">Go to Dashboard</a>
+      `;
+      section.prepend(banner);
+    }
+  }
+
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
   if (id) {
@@ -200,16 +342,36 @@ async function initProducts() {
   setupProductFilters();
 }
 
+function populateFarmerFilter(products) {
+  const farmerSelect = $('#farmer-filter');
+  if (!farmerSelect) return;
+  const current = farmerSelect.value;
+  const farmers = [...new Set(products.map(p => p.farmer).filter(Boolean))].sort();
+  farmerSelect.innerHTML = `<option value="">${escapeHtml(t('products.all_farmers', 'All Farmers'))}</option>` +
+    farmers.map(f => `<option value="${escapeHtml(f)}">👨‍🌾 ${escapeHtml(f)}</option>`).join('');
+  if (farmers.includes(current)) farmerSelect.value = current;
+}
+
 async function loadAndRenderProducts(filters = {}) {
   const grid = $('#product-grid');
   if (!grid) return;
   grid.innerHTML = `<div class="loading"><div class="spinner"></div><p>Loading products...</p></div>`;
   try {
-    cachedProducts = await API.getProducts(filters);
+    const apiFilters = { q: filters.q || '', category: filters.category || '', sort: filters.sort || '' };
+    cachedProducts = await API.getProducts(apiFilters);
   } catch {
     cachedProducts = filterMockProducts(filters);
   }
-  renderProducts(cachedProducts);
+
+  if (!filters.farmer) {
+    populateFarmerFilter(cachedProducts);
+  }
+
+  const visible = filters.farmer
+    ? cachedProducts.filter(p => p.farmer === filters.farmer)
+    : cachedProducts;
+
+  renderProducts(visible);
 }
 
 function filterMockProducts({ q = '', category = '', sort = '' } = {}) {
@@ -239,6 +401,7 @@ function renderProducts(products) {
 function setupProductFilters() {
   const search = $('#search-input');
   const category = $('#category-filter');
+  const farmer = $('#farmer-filter');
   const sort = $('#sort-filter');
   if (!search || !category || !sort) return;
 
@@ -246,12 +409,14 @@ function setupProductFilters() {
     loadAndRenderProducts({
       q: search.value.trim(),
       category: category.value,
+      farmer: farmer ? farmer.value : '',
       sort: sort.value
     });
   };
 
   search.addEventListener('input', trigger);
   category.addEventListener('change', trigger);
+  if (farmer) farmer.addEventListener('change', trigger);
   sort.addEventListener('change', trigger);
 }
 
@@ -282,6 +447,11 @@ async function showProductDetail(id) {
   const privateNotice = p.visibility === 'private'
     ? `<span class="visibility-badge vis-private" style="margin-bottom:10px;">🔒 Private — Visible to you only</span>`
     : '';
+  const farmerView = isFarmerUser();
+  const buyActionHtml = farmerView
+    ? `<a href="dashboard.html" class="btn btn-primary btn-lg">📊 Back to Farmer Dashboard</a>`
+    : `<button class="btn btn-primary btn-lg" onclick="addToCart(${p.id})">🛒 ${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>
+       <a href="products.html" class="btn btn-outline btn-lg">← Back to Products</a>`;
 
   container.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;background:var(--bg-white);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);grid-column:1 / -1;">
@@ -291,21 +461,20 @@ async function showProductDetail(id) {
       <div>
         ${privateNotice}
         <h1 style="font-size:1.8rem;color:var(--primary-dark);margin-bottom:8px;">${escapeHtml(p.name)}</h1>
+        <div class="farmer-seller-tag">👨‍🌾 ${escapeHtml(t('products.sold_by', 'Sold by'))}: ${escapeHtml(p.farmer)}</div>
         <div class="card-meta" style="margin-bottom:12px">
-          <span>👨‍🌾 ${escapeHtml(p.farmer)}</span>
           <span class="rating">${renderStars(p.rating)} (${Number(p.reviews) || 0} reviews)</span>
         </div>
         <p style="margin-bottom:16px;color:var(--text-light);">${escapeHtml(p.description)}</p>
         <div style="font-size:2rem;font-weight:700;color:var(--primary);margin-bottom:20px;">${formatPrice(p.price)}/${escapeHtml(p.unit)}</div>
         <div style="margin-bottom:20px;color:var(--text-light);">📦 Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-lg" onclick="addToCart(${p.id})">🛒 ${escapeHtml(t('products.add_cart', 'Add to Cart'))}</button>
-          <a href="products.html" class="btn btn-outline btn-lg">← Back to Products</a>
+          ${buyActionHtml}
         </div>
         <div style="margin-top:24px;">
           <h3 style="margin-bottom:12px;color:var(--primary-dark);">Customer Reviews</h3>
           <div id="product-reviews"></div>
-          ${API.isAuthenticated() ? `
+          ${API.isAuthenticated() && !farmerView ? `
             <form id="review-form" style="margin-top:16px;">
               <div class="form-group">
                 <label for="review-rating">Your Rating</label>
@@ -362,8 +531,12 @@ async function showProductDetail(id) {
   }
 }
 
-// ===== CART =====
+// ===== CART (CUSTOMER ONLY) =====
 async function initCart() {
+  if (isFarmerUser()) {
+    window.location.replace('dashboard.html');
+    return;
+  }
   await renderCart();
 }
 
@@ -373,7 +546,7 @@ async function renderCart() {
   if (!container) return;
 
   let cart = getCart();
-  if (API.isAuthenticated()) {
+  if (API.isAuthenticated() && isCustomerUser()) {
     try {
       const serverCart = await API.getCart();
       if (serverCart.length > 0) {
@@ -439,6 +612,11 @@ async function renderCart() {
 }
 
 async function addToCart(productId) {
+  if (isFarmerUser()) {
+    showAlert('Farmer accounts cannot buy products. Use a Customer account to purchase.', 'error');
+    return;
+  }
+
   let cart = getCart();
   const existing = cart.find(i => Number(i.id) === Number(productId));
   if (existing) existing.qty += 1;
@@ -490,8 +668,12 @@ async function removeFromCart(productId) {
 async function checkout() {
   const user = API.getUser();
   if (!user) {
-    showAlert('Please login to checkout', 'error');
+    showAlert('Please login as a Customer to checkout', 'error');
     setTimeout(() => { window.location.href = 'login.html'; }, 1200);
+    return;
+  }
+  if (user.role === 'farmer') {
+    showAlert('Farmer accounts cannot place buyer orders.', 'error');
     return;
   }
   const cart = getCart();
@@ -509,8 +691,12 @@ async function checkout() {
   }
 }
 
-// ===== ORDERS =====
+// ===== ORDERS (CUSTOMER) =====
 async function initOrders() {
+  if (isFarmerUser()) {
+    window.location.replace('dashboard.html#orders');
+    return;
+  }
   await renderOrders();
 }
 
@@ -519,7 +705,7 @@ async function renderOrders() {
   if (!container) return;
 
   if (!API.isAuthenticated()) {
-    container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Login Required</h3><p>Please login to view your orders</p><a href="login.html" class="btn btn-primary" style="margin-top:16px;">Login</a></div>`;
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Login Required</h3><p>Please login as a Customer to view your orders</p><a href="login.html" class="btn btn-primary" style="margin-top:16px;">Login</a></div>`;
     return;
   }
 
@@ -572,8 +758,8 @@ function initAuth() {
         const user = await API.login(email, password);
         showAlert('Login successful!', 'success');
         setTimeout(() => {
-          window.location.href = user.role === 'farmer' ? 'dashboard.html' : 'index.html';
-        }, 800);
+          window.location.href = user.role === 'farmer' ? 'dashboard.html' : 'products.html';
+        }, 600);
       } catch (err) {
         showAlert(err.message || 'Invalid email or password', 'error');
       }
@@ -582,6 +768,13 @@ function initAuth() {
 
   if (registerForm) {
     const roleBtns = $$('.role-toggle button');
+    const urlRole = new URLSearchParams(window.location.search).get('role');
+    if (urlRole === 'farmer' || urlRole === 'customer') {
+      roleBtns.forEach(b => {
+        b.classList.toggle('active', b.dataset.role === urlRole);
+      });
+    }
+
     roleBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         roleBtns.forEach(b => b.classList.remove('active'));
@@ -600,8 +793,8 @@ function initAuth() {
         const user = await API.register({ name, email, password, role, phone });
         showAlert('Registration successful!', 'success');
         setTimeout(() => {
-          window.location.href = user.role === 'farmer' ? 'dashboard.html' : 'index.html';
-        }, 800);
+          window.location.href = user.role === 'farmer' ? 'dashboard.html' : 'products.html';
+        }, 600);
       } catch (err) {
         showAlert(err.message || 'Registration failed', 'error');
       }
@@ -609,11 +802,15 @@ function initAuth() {
   }
 }
 
-// ===== DASHBOARD =====
+// ===== DASHBOARD (FARMER ONLY) =====
 async function initDashboard() {
   const user = API.getUser();
   const content = $('.dashboard-content');
   if (!user || !API.isAuthenticated() || user.role !== 'farmer') {
+    if (user && API.isAuthenticated() && user.role === 'customer') {
+      window.location.replace('products.html');
+      return;
+    }
     if (content) {
       content.innerHTML = `<div class="empty-state"><div class="empty-icon">🔒</div><h3>Farmer Dashboard</h3><p>Please login with a Farmer account to add and manage your own products</p><a href="login.html" class="btn btn-primary" style="margin-top:16px;">Login as Farmer</a></div>`;
     }
@@ -913,6 +1110,9 @@ function setupMandiFilters() {
 
 // ===== INIT =====
 document.addEventListener('DOMContentLoaded', () => {
+  if (!API.isAuthenticated() && document.body.dataset.page === 'dashboard') {
+    // Allow initDashboard to render the Farmer login prompt
+  }
   const page = document.body.dataset.page;
   if (page === 'home') initHome();
   else if (page === 'products') initProducts();

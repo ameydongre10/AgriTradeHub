@@ -230,8 +230,8 @@ app.post('/api/products/:id/reviews', requireAuth, async (req, res) => {
   }
 });
 
-// ===== CART =====
-app.get('/api/cart', requireAuth, async (req, res) => {
+// ===== CART (CUSTOMER ONLY) =====
+app.get('/api/cart', requireAuth, requireRole('customer'), async (req, res) => {
   try {
     const items = await db.getCartForUser(req.user.id);
     return res.json(items);
@@ -240,7 +240,7 @@ app.get('/api/cart', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/cart', requireAuth, async (req, res) => {
+app.post('/api/cart', requireAuth, requireRole('customer'), async (req, res) => {
   try {
     const { productId, quantity = 1 } = req.body || {};
     const product = await db.getProductById(productId);
@@ -255,7 +255,7 @@ app.post('/api/cart', requireAuth, async (req, res) => {
   }
 });
 
-app.put('/api/cart', requireAuth, async (req, res) => {
+app.put('/api/cart', requireAuth, requireRole('customer'), async (req, res) => {
   try {
     const { productId, quantity } = req.body || {};
     const items = await db.setCartItem(req.user.id, Number(productId), parseInt(quantity, 10) || 0, 'set');
@@ -265,7 +265,7 @@ app.put('/api/cart', requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/cart/:productId', requireAuth, async (req, res) => {
+app.delete('/api/cart/:productId', requireAuth, requireRole('customer'), async (req, res) => {
   try {
     const items = await db.removeCartItem(req.user.id, Number(req.params.productId));
     return res.json(items);
@@ -275,7 +275,7 @@ app.delete('/api/cart/:productId', requireAuth, async (req, res) => {
 });
 
 // ===== ORDERS =====
-app.get('/api/orders', requireAuth, async (req, res) => {
+app.get('/api/orders', requireAuth, requireRole('customer'), async (req, res) => {
   try {
     const orders = await db.listOrdersForCustomer(req.user.id);
     return res.json(orders);
@@ -299,7 +299,7 @@ app.get('/api/orders/:id', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/orders', requireAuth, async (req, res) => {
+app.post('/api/orders', requireAuth, requireRole('customer'), async (req, res) => {
   try {
     const { items } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {

@@ -404,6 +404,31 @@ async function initDb() {
     }
   }
 
+  const { rows: orderCountRows } = await pool.query('SELECT COUNT(*)::int AS count FROM orders');
+  if (orderCountRows[0].count === 0) {
+    const { rows: priyaRows } = await pool.query(`SELECT id FROM users WHERE email = 'priya@buyer.com' LIMIT 1`);
+    const { rows: prodRows } = await pool.query(`SELECT id, farmer_id, name, price FROM products ORDER BY id ASC`);
+    if (priyaRows[0] && prodRows.length >= 4) {
+      const custId = priyaRows[0].id;
+      const p1 = prodRows[0];
+      const p2 = prodRows[1];
+      const p3 = prodRows[3];
+      await pool.query(
+        `INSERT INTO orders (id, customer_id, status, total, created_at) VALUES
+         ('ORD-2024-001', $1, 'delivered', 665, '2024-12-15'),
+         ('ORD-2024-002', $1, 'shipped', 420, '2024-12-18')`,
+        [custId]
+      );
+      await pool.query(
+        `INSERT INTO order_items (order_id, product_id, farmer_id, name, qty, price) VALUES
+         ('ORD-2024-001', $1, $2, $3, 5, $4),
+         ('ORD-2024-001', $5, $6, $7, 2, $8),
+         ('ORD-2024-002', $9, $10, $11, 2, $12)`,
+        [p1.id, p1.farmer_id, p1.name, p1.price, p2.id, p2.farmer_id, p2.name, p2.price, p3.id, p3.farmer_id, p3.name, p3.price]
+      );
+    }
+  }
+
   return { mode: 'postgres' };
 }
 
