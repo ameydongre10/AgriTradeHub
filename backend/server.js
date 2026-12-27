@@ -348,7 +348,11 @@ app.put('/api/orders/:id/status', requireAuth, requireRole('farmer'), async (req
     }
     const existing = await db.getOrderById(req.params.id);
     if (!existing) return res.status(404).json({ message: 'Order not found' });
-    const ownsItem = existing.items.some(i => Number(i.farmerId) === Number(req.user.id));
+    const farmerProducts = await db.listFarmerProducts(req.user.id);
+    const ownedProductIds = new Set(farmerProducts.map(p => Number(p.id)));
+    const ownsItem = existing.items.some(
+      i => Number(i.farmerId) === Number(req.user.id) || (i.productId && ownedProductIds.has(Number(i.productId)))
+    );
     if (!ownsItem) {
       return res.status(403).json({ message: 'You can only update orders containing your products' });
     }
@@ -402,7 +406,7 @@ app.get('/api/location/reverse', async (req, res) => {
 
 app.post('/api/transport/quote', async (req, res) => {
   try {
-    const { items = [], deliveryState = '', deliveryCity = '' } = req.body || {};
+    const { items = [], deliveryState = '', deliveryCity = '', deliveryArea = '' } = req.body || {};
     let subtotal = 0;
     let firstFarmerState = '';
     let firstFarmerCity = '';
@@ -421,11 +425,12 @@ app.post('/api/transport/quote', async (req, res) => {
       farmerCity: firstFarmerCity,
       deliveryState: String(deliveryState),
       deliveryCity: String(deliveryCity),
+      deliveryArea: String(deliveryArea),
       subtotal
     });
     return res.json({
       ...quote,
-      originState: firstFarmerState || 'Farm Origin',
+      originState: firstFarmerState || 'Regional Hub',
       originCity: firstFarmerCity || ''
     });
   } catch (err) {

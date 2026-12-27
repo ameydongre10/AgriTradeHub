@@ -347,21 +347,31 @@ function findGovMatchForProduct(product) {
   return null;
 }
 
+function getWarehouseLabel(region = {}) {
+  const city = String(region.city || '').trim();
+  const state = String(region.state || '').trim();
+  if (city && state) return `${city} Regional Agri-Warehouse (${state})`;
+  if (state) return `${state} Central Agri-Warehouse`;
+  return 'Regional Agri-Warehouse Hub';
+}
+
 function productCardHtml(p, includeDesc = false) {
   const farmerView = isFarmerUser();
   const privateBadge = p.visibility === 'private'
     ? `<span class="visibility-badge vis-private" style="margin-bottom:8px;">🔒 ${escapeHtml(t('products.private_badge', 'Private (Only Me)'))}</span>`
     : '';
   const originText = [p.regionCity, p.regionState].filter(Boolean).join(', ');
+  const region = getSavedRegion();
+  const activeWarehouse = getWarehouseLabel(region.state || region.city ? region : { city: p.regionCity, state: p.regionState });
   const govMatch = findGovMatchForProduct(p);
   const govComparisonHtml = govMatch
     ? `<div style="font-size:0.78rem;margin:4px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-         <span class="gov-tag">🏛️ Gov Modal: ${formatPrice(govMatch.perKgModal)}/${escapeHtml(p.unit)}</span>
-         ${Number(p.price) <= Number(govMatch.perKgModal) * 1.15
-           ? `<span class="gov-tag gov-fair-tag">✅ Fair Rate</span>`
-           : ''}
+         <span class="gov-tag">🏛️ Area Gov Rate: ${formatPrice(govMatch.perKgModal)}/${escapeHtml(p.unit)}</span>
+         <span class="gov-tag gov-fair-tag">🏭 ${escapeHtml(activeWarehouse)}</span>
        </div>`
-    : '';
+    : `<div style="font-size:0.78rem;margin:4px 0 8px;">
+         <span class="gov-tag gov-fair-tag">🏭 ${escapeHtml(activeWarehouse)}</span>
+       </div>`;
 
   const buyButton = farmerView
     ? `<span style="font-size:0.8rem;color:var(--text-light);">Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</span>`
@@ -437,7 +447,11 @@ function setupCustomerRegionBar() {
   const updateLabel = () => {
     const cur = saveRegion({ state: stateEl.value, city: cityEl.value, area: areaEl?.value || '' });
     const text = [cur.area, cur.city, cur.state].filter(Boolean).join(', ');
-    if (statusEl) statusEl.textContent = text ? `📍 Region: ${text}` : '';
+    if (statusEl) {
+      statusEl.textContent = text
+        ? `🏭 Serving via ${getWarehouseLabel(cur)} · Area Gov-Aligned Pricing`
+        : '🏭 Regional Warehouse Pricing (Select Area/City for exact local rate)';
+    }
   };
   updateLabel();
 
@@ -618,11 +632,12 @@ async function showProductDetail(id) {
         <div style="margin-bottom:16px;color:var(--text-light);">📦 Stock: ${Number(p.stock)} ${escapeHtml(p.unit)}</div>
 
         <div class="transparency-box" style="margin-bottom:18px;">
-          <strong style="color:var(--primary-dark);display:block;margin-bottom:6px;">🔍 100% Price &amp; Transport Transparency</strong>
+          <strong style="color:var(--primary-dark);display:block;margin-bottom:6px;">🔍 Warehouse &amp; Price Transparency</strong>
           <div class="transparency-row highlight"><span>👨‍🌾 Farmer receives (100% of item price)</span><span>${formatPrice(p.price)}/${escapeHtml(p.unit)}</span></div>
-          <div class="transparency-row"><span>🏛️ Platform / Middleman Fee</span><span>₹0</span></div>
-          ${govMatch ? `<div class="transparency-row"><span>🏛️ Official Gov Rate (${escapeHtml(govMatch.city || govMatch.state || 'India')})</span><span>${formatPrice(govMatch.perKgModal)}/${escapeHtml(p.unit)} <a href="https://agmarknet.gov.in/" target="_blank" rel="noopener noreferrer" style="color:var(--primary);">↗</a></span></div>` : ''}
-          ${quote ? `<div class="transparency-row"><span>🚚 Est. Transport (${escapeHtml(quote.tierLabel)})</span><span>${formatPrice(quote.transportFee)} (${escapeHtml(quote.eta)})</span></div>` : ''}
+          <div class="transparency-row"><span>🏭 Dispatch Model</span><span>${escapeHtml(getWarehouseLabel(region.state || region.city ? region : { city: p.regionCity, state: p.regionState }))} → Customer</span></div>
+          <div class="transparency-row"><span>🛠️ Minimal Platform Maintenance Fee</span><span>2% (₹5 – ₹25 cap)</span></div>
+          ${govMatch ? `<div class="transparency-row"><span>🏛️ Official Gov Area Rate (${escapeHtml(govMatch.city || govMatch.state || 'India')})</span><span>${formatPrice(govMatch.perKgModal)}/${escapeHtml(p.unit)} <a href="https://agmarknet.gov.in/" target="_blank" rel="noopener noreferrer" style="color:var(--primary);">↗</a></span></div>` : ''}
+          ${quote ? `<div class="transparency-row"><span>🚚 Warehouse → Customer Transport</span><span>${formatPrice(quote.transportFee)} (${escapeHtml(quote.eta)})</span></div>` : ''}
         </div>
 
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
@@ -756,19 +771,23 @@ async function renderCart() {
 
   if (summary) {
     const region = getSavedRegion();
+    const fallbackPlatformFee = Math.min(25, Math.max(5, Math.round(subtotal * 0.02)));
+    const fallbackTransportFee = subtotal >= 1500 ? 0 : 49;
     let quote = {
       farmerPayout: subtotal,
-      transportFee: subtotal >= 1000 ? 0 : 49,
-      platformFee: 0,
-      tierLabel: subtotal >= 1000 ? 'Free Transport (Order ≥ ₹1,000)' : 'Standard Regional Farm Transport',
+      transportFee: fallbackTransportFee,
+      platformFee: fallbackPlatformFee,
+      warehouseName: getWarehouseLabel(region),
+      tierLabel: fallbackTransportFee === 0 ? 'Free Warehouse → Customer Delivery (Order ≥ ₹1,500)' : `Regional Warehouse → Customer (${getWarehouseLabel(region)})`,
       eta: '1–3 days',
-      total: subtotal + (subtotal >= 1000 ? 0 : 49)
+      total: subtotal + fallbackTransportFee + fallbackPlatformFee
     };
     try {
       quote = await API.getTransportQuote({
         items: cart.map(i => ({ productId: i.id, qty: i.qty })),
         deliveryState: region.state,
-        deliveryCity: region.city
+        deliveryCity: region.city,
+        deliveryArea: region.area
       });
     } catch {
       // fallback quote above
@@ -780,7 +799,7 @@ async function renderCart() {
 
         <div style="margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:0.88rem;">📍 Delivery Location</strong>
+            <strong style="font-size:0.88rem;">📍 Delivery Area (Warehouse Dispatch)</strong>
             <button type="button" class="btn btn-outline btn-sm" id="cart-locate-btn" style="padding:3px 8px;font-size:0.78rem;">📍 Live Location</button>
           </div>
           <div class="form-group" style="margin-bottom:8px;">
@@ -802,12 +821,12 @@ async function renderCart() {
             <span>${formatPrice(quote.farmerPayout)}</span>
           </div>
           <div class="transparency-row">
-            <span>🚚 Transport (${escapeHtml(quote.tierLabel)})</span>
+            <span>🚚 ${escapeHtml(quote.tierLabel)}</span>
             <span>${quote.transportFee === 0 ? 'FREE' : formatPrice(quote.transportFee)}</span>
           </div>
           <div class="transparency-row">
-            <span>🏛️ Middleman / Platform Fee</span>
-            <span>₹0</span>
+            <span>🛠️ Minimal Platform Maintenance (2%, ₹5–₹25)</span>
+            <span>${formatPrice(quote.platformFee)}</span>
           </div>
           <div class="transparency-row" style="font-size:0.8rem;color:var(--text-light);">
             <span>Estimated Delivery</span>
@@ -956,7 +975,7 @@ function trackingStepsHtml(status) {
     return `<div style="margin:10px 0;padding:8px 12px;border-radius:6px;background:#fbe9e7;color:#c62828;font-size:0.84rem;font-weight:600;">❌ Order Cancelled</div>`;
   }
   const steps = ['pending', 'confirmed', 'shipped', 'delivered'];
-  const labels = ['1. Placed', '2. Confirmed', '3. In Transport', '4. Delivered'];
+  const labels = ['1. Placed', '2. Confirmed by Farmer', '3. Warehouse Dispatch', '4. Delivered'];
   const idx = Math.max(0, steps.indexOf(status));
   return `
     <div class="tracking-steps">
@@ -1052,12 +1071,16 @@ async function renderOrders() {
             <span>${formatPrice(o.farmerPayout)}</span>
           </div>
           <div class="transparency-row">
-            <span>🚚 Transport / Logistics (${escapeHtml(o.transportLabel || 'Farm Transport')})</span>
+            <span>🏭 Warehouse Dispatch Hub</span>
+            <span>${escapeHtml(o.warehouseName || 'Regional Agri-Warehouse')}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🚚 Warehouse → Customer Transport</span>
             <span>${o.transportFee === 0 ? 'FREE' : formatPrice(o.transportFee)}</span>
           </div>
           <div class="transparency-row">
-            <span>🏛️ Platform / Middleman Fee</span>
-            <span>₹0</span>
+            <span>🛠️ Minimal Platform Maintenance Fee</span>
+            <span>${formatPrice(o.platformFee || 0)}</span>
           </div>
           ${deliveryLoc ? `<div class="transparency-row"><span>📍 Delivery Destination</span><span>${escapeHtml(deliveryLoc)}</span></div>` : ''}
         </div>
@@ -1463,23 +1486,46 @@ function renderDashboardProducts(products) {
 function renderDashboardOrders(orders) {
   const container = $('#dashboard-orders-list');
   if (!container) return;
+
+  const pendingCount = orders.filter(o => o.status === 'pending').length;
+  const ordersNavLink = $('.dashboard-nav a[href="#orders"]');
+  if (ordersNavLink) {
+    const labelSpan = ordersNavLink.querySelector('span');
+    if (labelSpan) {
+      labelSpan.textContent = pendingCount > 0 ? `Orders (${pendingCount} New)` : t('dash.orders', 'Orders');
+    }
+  }
+
   if (!orders.length) {
-    container.innerHTML = `<div class="empty-state" style="padding:24px;"><p>No incoming orders for your products yet.</p></div>`;
+    container.innerHTML = `<div class="empty-state" style="padding:24px;"><p>No incoming customer order requests for your products yet.</p></div>`;
     return;
   }
-  container.innerHTML = orders.map(o => {
+
+  const orderedList = [...orders].sort((a, b) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0));
+  container.innerHTML = orderedList.map(o => {
     const dest = [o.deliveryArea, o.deliveryCity, o.deliveryState].filter(Boolean).join(', ');
     const payStatus = o.paymentStatus === 'paid'
       ? `✅ Paid (${escapeHtml(o.paymentMethod)})`
       : `💳 ${escapeHtml(o.paymentMethod || 'Pending')}`;
+    const isPending = o.status === 'pending';
+    const quickAction = isPending
+      ? `<button class="btn btn-primary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'confirmed')">✅ Accept &amp; Send to Warehouse</button>`
+      : o.status === 'confirmed'
+        ? `<button class="btn btn-secondary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'shipped')">🚚 Dispatch from Warehouse</button>`
+        : o.status === 'shipped'
+          ? `<button class="btn btn-primary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'delivered')">🎉 Mark Delivered</button>`
+          : '';
+
     return `
-      <div class="order-card" style="margin-bottom:12px;">
+      <div class="order-card" style="margin-bottom:12px;${isPending ? 'border-left:4px solid var(--secondary);' : ''}">
         <div class="order-header">
           <div>
             <span class="order-id">${escapeHtml(o.id)}</span>
+            ${isPending ? `<span class="payment-badge pay-pending" style="margin-left:8px;">🔔 New Order Request</span>` : ''}
             <span style="margin-left:10px;font-size:0.85rem;color:var(--text-light);">${escapeHtml(o.date)} · ${payStatus}</span>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${quickAction}
             <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
             <select onchange="updateFarmerOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:4px 8px;border-radius:6px;border:1px solid var(--gray-light);font-size:0.82rem;">
               ${['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map(st =>
@@ -1497,14 +1543,18 @@ function renderDashboardOrders(orders) {
             <span>${formatPrice(o.farmerPayout)}</span>
           </div>
           <div class="transparency-row">
-            <span>🚚 Transport Fee (charged to buyer for logistics)</span>
+            <span>🏭 Warehouse Hub</span>
+            <span>${escapeHtml(o.warehouseName || 'Regional Agri-Warehouse')}</span>
+          </div>
+          <div class="transparency-row">
+            <span>🚚 Warehouse → Customer Transport (paid by buyer)</span>
             <span>${formatPrice(o.transportFee)}</span>
           </div>
           <div class="transparency-row">
-            <span>🏛️ Platform Commission</span>
-            <span>₹0</span>
+            <span>🛠️ Minimal Platform Maintenance (paid by buyer)</span>
+            <span>${formatPrice(o.platformFee || 0)}</span>
           </div>
-          ${dest ? `<div class="transparency-row"><span>📍 Delivery To</span><span>${escapeHtml(dest)}</span></div>` : ''}
+          ${dest ? `<div class="transparency-row"><span>📍 Customer Delivery Area</span><span>${escapeHtml(dest)}</span></div>` : ''}
         </div>
       </div>
     `;

@@ -353,9 +353,12 @@ function hydrateOrderTransparency(order) {
   const farmerPayout = order.farmerPayout !== undefined && Number(order.farmerPayout) > 0
     ? Number(order.farmerPayout)
     : itemsSubtotal;
+  const platformFee = order.platformFee !== undefined && Number(order.platformFee) > 0
+    ? Number(order.platformFee)
+    : 0;
   const transportFee = order.transportFee !== undefined
     ? Number(order.transportFee)
-    : Math.max(0, Number(order.total) - farmerPayout);
+    : Math.max(0, Number(order.total) - farmerPayout - platformFee);
   return {
     ...order,
     paymentMethod: order.paymentMethod || 'Pending Selection',
@@ -363,9 +366,10 @@ function hydrateOrderTransparency(order) {
     paymentRef: order.paymentRef || '',
     farmerPayout,
     transportFee,
-    platformFee: Number(order.platformFee || 0),
+    platformFee,
     transportTier: order.transportTier || 'regional',
-    transportLabel: order.transportLabel || 'Standard Regional Farm Transport',
+    transportLabel: order.transportLabel || 'Regional Warehouse → Customer Transport',
+    warehouseName: order.warehouseName || govPricing.getRegionalWarehouse({ state: order.deliveryState, city: order.deliveryCity, area: order.deliveryArea }),
     eta: order.eta || '1–3 days',
     deliveryState: order.deliveryState || '',
     deliveryCity: order.deliveryCity || '',
@@ -940,6 +944,7 @@ async function createOrder(customerUser, rawItems, orderMeta = {}) {
       farmerCity: firstFarmerCity,
       deliveryState,
       deliveryCity,
+      deliveryArea,
       subtotal
     });
     const orderNumber = String(db.nextIds.order++).padStart(3, '0');
@@ -957,6 +962,7 @@ async function createOrder(customerUser, rawItems, orderMeta = {}) {
       platformFee: transport.platformFee,
       transportTier: transport.tier,
       transportLabel: transport.tierLabel,
+      warehouseName: transport.warehouseName,
       eta: transport.eta,
       deliveryState,
       deliveryCity,
@@ -1001,6 +1007,7 @@ async function createOrder(customerUser, rawItems, orderMeta = {}) {
       farmerCity: firstFarmerCity,
       deliveryState,
       deliveryCity,
+      deliveryArea,
       subtotal
     });
     const orderId = `ORD-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
@@ -1157,14 +1164,18 @@ async function listOrdersForFarmer(farmerId) {
     `SELECT DISTINCT o.*
      FROM orders o
      JOIN order_items oi ON oi.order_id = o.id
-     WHERE oi.farmer_id = $1
+     LEFT JOIN products p ON p.id = oi.product_id
+     WHERE oi.farmer_id = $1 OR p.farmer_id = $1
      ORDER BY o.created_at DESC, o.id DESC`,
     [farmerId]
   );
   const results = [];
   for (const o of orderRows) {
     const { rows: itemRows } = await pool.query(
-      `SELECT * FROM order_items WHERE order_id = $1 AND farmer_id = $2`,
+      `SELECT oi.*
+       FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id
+       WHERE oi.order_id = $1 AND (oi.farmer_id = $2 OR p.farmer_id = $2)`,
       [o.id, farmerId]
     );
     const mapped = mapPgOrderRow(o, itemRows);
@@ -1172,7 +1183,7 @@ async function listOrdersForFarmer(farmerId) {
     results.push({
       ...mapped,
       farmerPayout,
-      total: farmerPayout + mapped.transportFee
+      total: farmerPayout + mapped.transportFee + mapped.platformFee
     });
   }
   return results;
@@ -1309,7 +1320,7 @@ async function getFarmerStats(farmerId) {
   const totalOrders = orders.length;
   const totalRevenue = orders
     .filter(o => o.status !== 'cancelled')
-    .reduce((sum, o) => sum + Number(o.total), 0);
+    .reduce((sum, o) => sum + Number(o.farmerPayout || o.total), 0);
   const ratedProducts = products.filter(p => Number(p.rating) > 0);
   const avgRating = ratedProducts.length
     ? Number((ratedProducts.reduce((s, p) => s + Number(p.rating), 0) / ratedProducts.length).toFixed(1))

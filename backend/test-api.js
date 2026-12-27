@@ -123,8 +123,14 @@ async function runTests() {
     assert.equal(orderRes.data.paymentMethod, 'COD');
     assert.equal(orderRes.data.paymentStatus, 'pending_cod');
     assert.equal(orderRes.data.farmerPayout, 1900);
-    assert.equal(orderRes.data.platformFee, 0);
+    assert.equal(orderRes.data.platformFee, 25);
     assert.equal(orderRes.data.transportFee > 0, true);
+    assert.equal(Boolean(orderRes.data.warehouseName), true);
+
+    // 8a-2. Order request is immediately visible in Farmer Rajesh's dashboard orders
+    const rajeshOrders = await api('GET', '/dashboard/orders', null, rajeshToken);
+    assert.equal(rajeshOrders.status, 200);
+    assert.equal(rajeshOrders.data.some(o => o.id === orderRes.data.id), true);
 
     // 8b. Customer can pay a pending COD order via UPI
     const payRes = await api('POST', `/orders/${orderRes.data.id}/pay`, { paymentMethod: 'UPI' }, priyaToken);
@@ -143,7 +149,7 @@ async function runTests() {
       deliveryCity: 'Pune'
     });
     assert.equal(quoteRes.status, 200);
-    assert.equal(quoteRes.data.platformFee, 0);
+    assert.equal(quoteRes.data.platformFee, 19);
 
     // 9. Farmer cannot buy products (cart/orders are customer-only)
     const farmerCart = await api('POST', '/cart', { productId: secretId, quantity: 1 }, anitaToken);

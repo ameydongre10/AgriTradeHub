@@ -213,42 +213,72 @@ async function getGovRegionalPrices({ state = '', city = '', area = '', commodit
   };
 }
 
-function calculateTransportBreakdown({ farmerState = '', farmerCity = '', deliveryState = '', deliveryCity = '', subtotal = 0 }) {
+function calculatePlatformFee(subtotal) {
+  const value = Number(subtotal) || 0;
+  if (value <= 0) return 0;
+  // Minimal 2% platform maintenance fee, clamped between ₹5 and ₹25
+  return Math.min(25, Math.max(5, Math.round(value * 0.02)));
+}
+
+function getRegionalWarehouse({ state = '', city = '', area = '' }) {
+  const normState = normalizeState(state);
+  const cleanCity = String(city || '').trim();
+  const cleanArea = String(area || '').trim();
+  if (cleanCity && normState) {
+    return `${cleanCity} Regional Agri-Warehouse (${normState})`;
+  }
+  if (normState) {
+    return `${normState} Central Agri-Warehouse`;
+  }
+  if (cleanArea) {
+    return `${cleanArea} Regional Agri-Warehouse`;
+  }
+  return 'Regional Agri-Warehouse Hub';
+}
+
+function calculateTransportBreakdown({ farmerState = '', farmerCity = '', deliveryState = '', deliveryCity = '', deliveryArea = '', subtotal = 0 }) {
   const fState = normalizeState(farmerState).toLowerCase();
   const dState = normalizeState(deliveryState).toLowerCase();
   const fCity = String(farmerCity || '').trim().toLowerCase();
   const dCity = String(deliveryCity || '').trim().toLowerCase();
+  const warehouseName = getRegionalWarehouse({ state: deliveryState || farmerState, city: deliveryCity || farmerCity, area: deliveryArea });
 
   let tier = 'regional';
   let transportFee = 49;
-  let tierLabel = 'Same-State Farm Transport (City/District)';
+  let tierLabel = `Warehouse → Customer (${warehouseName})`;
   let eta = '1–2 days';
 
   if (dCity && fCity && dCity === fCity) {
     tier = 'local';
     transportFee = 25;
-    tierLabel = 'Local Town / Same-City Farm Pickup & Delivery';
+    tierLabel = `Local Warehouse Pickup → Customer (${warehouseName})`;
     eta = 'Same day / Next day';
   } else if (dState && fState && dState !== fState) {
     tier = 'interstate';
     transportFee = 89;
-    tierLabel = 'Inter-State Cold/Dry Agri Logistics';
+    tierLabel = `Inter-State Cold/Dry Warehouse → Customer (${warehouseName})`;
     eta = '3–5 days';
   } else if (!dState && !dCity) {
     tier = 'regional';
-    transportFee = subtotal >= 1000 ? 0 : 49;
-    tierLabel = subtotal >= 1000 ? 'Free Transport (Order ≥ ₹1,000)' : 'Standard Regional Farm Transport';
+    transportFee = subtotal >= 1500 ? 0 : 49;
+    tierLabel = subtotal >= 1500
+      ? `Free Warehouse → Customer Delivery (Order ≥ ₹1,500)`
+      : `Regional Warehouse → Customer (${warehouseName})`;
     eta = '1–3 days';
   }
+
+  const farmerPayout = Number(Number(subtotal).toFixed(2));
+  const platformFee = calculatePlatformFee(farmerPayout);
 
   return {
     tier,
     tierLabel,
+    warehouseName,
     eta,
-    farmerPayout: Number(Number(subtotal).toFixed(2)),
+    farmerPayout,
     transportFee,
-    platformFee: 0,
-    total: Number((Number(subtotal) + transportFee).toFixed(2))
+    platformFee,
+    total: Number((farmerPayout + transportFee + platformFee).toFixed(2))
   };
 }
 
@@ -285,6 +315,8 @@ async function reverseGeocode(lat, lon) {
 module.exports = {
   normalizeState,
   getGovRegionalPrices,
+  calculatePlatformFee,
+  getRegionalWarehouse,
   calculateTransportBreakdown,
   reverseGeocode
 };
