@@ -1,12 +1,11 @@
 # 🌾 AgriTradeHub
 
-> **Farm-to-Market Digital Marketplace** — Connecting farmers directly with buyers for fair pricing, transparency, and quality produce.
+> **Full-Stack Farm-to-Market Digital Marketplace** — Connecting farmers directly with buyers with private farmer inventory, official AGMARKNET regional pricing, regional warehouse logistics, transparent cost breakdowns, and multi-language Indian UI.
 
 [![Vercel](https://img.shields.io/badge/Frontend-Vercel-000000?logo=vercel&logoColor=fff)](https://vercel.com)
 [![Render](https://img.shields.io/badge/Backend-Render-46E3B7?logo=render&logoColor=000)](https://agritradehub-6pr2.onrender.com/api/health)
-[![HTML](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=fff)](https://developer.mozilla.org/en-US/docs/Web/HTML)
-[![CSS](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=fff)](https://developer.mozilla.org/en-US/docs/Web/CSS)
-[![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=000)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=fff)](https://nodejs.org/)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=fff)](https://www.postgresql.org/)
 
 ---
 
@@ -16,43 +15,24 @@
 - [Architecture](#-architecture)
 - [Features](#-features)
 - [Tech Stack](#-tech-stack)
-- [Pages & Screens](#-pages--screens)
+- [Pages & Role Separation](#-pages--role-separation)
 - [Data Model](#-data-model)
 - [User Flows](#-user-flows)
-- [Getting Started](#-getting-started)
-- [Deployment](#-deployment)
-- [Contributing](#-contributing)
+- [Getting Started Locally](#-getting-started-locally)
+- [Environment Variables](#-environment-variables)
+- [Deployment (Vercel + Render)](#-deployment-vercel--render)
 
 ---
 
 ## 📌 Overview
 
-AgriTradeHub is a full-stack digital marketplace designed to eliminate intermediaries in agricultural trade. It empowers farmers with:
+AgriTradeHub is a full-stack agricultural marketplace built to give farmers fair regional pricing and buyers full cost transparency:
 
-- **Direct access** to consumers for fair pricing
-- **Real-time mandi prices** for informed selling decisions
-- **Role-based access** for farmers and buyers
-- **Secure transactions** with order tracking
-
-```mermaid
-mindmap
-  root((AgriTradeHub))
-    Farmers
-      List Products
-      Set Prices
-      Manage Orders
-      View Mandi Prices
-    Buyers
-      Browse Products
-      Shopping Cart
-      Place Orders
-      Leave Reviews
-    Platform
-      User Auth
-      Product Catalog
-      Order Management
-      Real-time Prices
-```
+- **Strict Role-Separated Interfaces:** Farmers operate inside the **Farmer Dashboard** (`dashboard.html`) with no buying/cart access; Customers browse, filter by farmer/region, pay online or via COD, and track deliveries.
+- **Private-by-Default Farmer Inventory:** Products added by a farmer default to `private` (visible and editable **only** by the owning farmer) and can be published (`public`) anytime.
+- **Official Regional Gov Pricing (AGMARKNET / `data.gov.in`):** Uses live geolocation (reverse geocoded) or manual State/City/Area selection + crop condition (`FAQ`, `Grade A`, `Organic`) to show official government mandi benchmarks before farmers set prices and while customers shop.
+- **Regional Warehouse & Cost Transparency:** Orders route through a Regional Agri-Warehouse for the customer's area, displaying the exact split between **100% Farmer Direct Payout**, **Warehouse → Customer Transport**, and a **Minimal Platform Maintenance Fee (`2%`, `₹5–₹25` cap)**.
+- **9 Indian Languages:** Instant client-side switching across English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা, ગુજરાતી, ਪੰਜਾਬੀ, and ಕನ್ನಡ.
 
 ---
 
@@ -60,144 +40,84 @@ mindmap
 
 ```mermaid
 graph TB
-    subgraph Frontend["Frontend (Static)"]
-        HTML["HTML5<br/>Semantic Pages"]
-        CSS["CSS3<br/>Custom Properties + Grid/Flexbox"]
-        JS["JavaScript<br/>Vanilla JS + Local Storage"]
+    subgraph Frontend["Frontend (Vercel Static Hosting)"]
+        HTML["HTML5 Pages<br/>index, products, mandi-prices, cart, orders, dashboard, login, register"]
+        CSS["CSS3<br/>style.css"]
+        I18N["js/i18n.js<br/>9 Indian Languages"]
+        APIJS["js/api.js<br/>REST Client + Auth Headers"]
+        MAINJS["js/main.js<br/>Role Guards, Location, Gov UI, Checkout"]
     end
 
-    subgraph Pages["Application Pages"]
-        LANDING["Landing Page<br/>index.html"]
-        AUTH["Auth<br/>login.html / register.html"]
-        PRODUCTS["Products<br/>products.html"]
-        CART["Cart<br/>cart.html"]
-        ORDERS["Orders<br/>orders.html"]
-        DASHBOARD["Dashboard<br/>dashboard.html"]
-        MANDI["Mandi Prices<br/>mandi-prices.html"]
+    subgraph Backend["Backend API (Render Web Service - Node.js + Express)"]
+        SERVER["backend/server.js<br/>REST Endpoints + CORS"]
+        AUTH["backend/middleware/auth.js<br/>JWT + Role Enforcement"]
+        GOV["backend/govPricing.js<br/>AGMARKNET + Warehouse + Transport + Reverse Geocode"]
+        DBJS["backend/db.js<br/>DB Repository + Auto Migrations"]
     end
 
-    subgraph Services["Service Layer"]
-        API["api.js<br/>API Client + Mock Data"]
-        MAIN["main.js<br/>UI Logic + Event Handlers"]
+    subgraph Storage["Persistence & External Services"]
+        PG["PostgreSQL (DATABASE_URL)<br/>Users, Products, Cart, Orders, Reviews, Mandi"]
+        JSONDB["Local Dev Fallback<br/>backend/data/db.json"]
+        DATAGOV["data.gov.in / AGMARKNET<br/>(Optional DATA_GOV_API_KEY)"]
+        NOMINATIM["OpenStreetMap Nominatim<br/>Live Geolocation Reverse Lookup"]
     end
 
-    subgraph Storage["Data Layer"]
-        LS["localStorage<br/>Cart + Auth Tokens"]
-        MOCK["Mock Data<br/>Products, Orders, Prices"]
-        BACKEND["Backend API<br/>(Future Integration)"]
-    end
-
-    HTML --> LANDING
-    HTML --> AUTH
-    HTML --> PRODUCTS
-    HTML --> CART
-    HTML --> ORDERS
-    HTML --> DASHBOARD
-    HTML --> MANDI
-
-    MAIN --> API
-    API --> LS
-    API --> MOCK
-    API -.-> BACKEND
-
-    LANDING --> MAIN
-    AUTH --> MAIN
-    PRODUCTS --> MAIN
-    CART --> MAIN
-    ORDERS --> MAIN
-    DASHBOARD --> MAIN
-    MANDI --> MAIN
+    HTML --> MAINJS
+    I18N --> MAINJS
+    MAINJS --> APIJS
+    APIJS -->|HTTPS + Bearer JWT| SERVER
+    SERVER --> AUTH
+    SERVER --> GOV
+    SERVER --> DBJS
+    DBJS --> PG
+    DBJS -.->|When DATABASE_URL unset| JSONDB
+    GOV -.-> DATAGOV
+    GOV -.-> NOMINATIM
 ```
 
 ---
 
 ## ✨ Features
 
-```mermaid
-quadrantChart
-    title Feature Priority Matrix
-    x-axis Low Impact --> High Impact
-    y-axis Low Effort --> High Effort
-    quadrant-1 High Effort, High Impact
-    quadrant-2 High Impact, Low Effort
-    quadrant-3 Low Impact, Low Effort
-    quadrant-4 Low Impact, High Effort
-    Product Listing: [0.7, 0.3]
-    User Auth: [0.5, 0.2]
-    Shopping Cart: [0.6, 0.4]
-    Mandi Prices: [0.8, 0.5]
-    Farmer Dashboard: [0.9, 0.6]
-    Order Tracking: [0.7, 0.5]
-    Reviews & Ratings: [0.4, 0.3]
-    Responsive Design: [0.3, 0.2]
-```
-
 | Feature | Description |
 |---------|-------------|
-| 🔐 **User Authentication** | Login/Register with role selection (Farmer/Buyer) |
-| 📦 **Product Management** | List, search, filter, and sort farm products |
-| 🛒 **Shopping Cart** | Add/remove items, quantity control, order summary |
-| 📋 **Order Management** | Track order status (pending → shipped → delivered) |
-| 📊 **Farmer Dashboard** | Stats, product table, recent orders overview |
-| 📈 **Mandi Prices** | Real-time market price data with trends (▲▼◆) |
-| ⭐ **Reviews & Ratings** | Customer feedback on products |
-| 📱 **Responsive Design** | Works on desktop, tablet, and mobile |
+| 🔐 **JWT Auth & Role Isolation** | Separate **Farmer** and **Customer** interfaces; farmers cannot access cart/buying APIs (`403`), and logged-in users never see `Start Selling` or auth forms |
+| 🔒 **Private Farmer Products** | Farmers add/edit/delete products in `dashboard.html`; `private` items are strictly hidden from all other users and blocked at API level (`403`) |
+| 🏛️ **Official Regional Gov Pricing** | Farmers see regional AGMARKNET `Min / Modal / Max` (`₹/kg` & `₹/qtl`) by State/City/Area & Quality Grade before setting a price; customers see regional gov rates per card |
+| 📍 **Live Location Detection** | `📍 Use Live Location` detects State, City/Town, and Area via browser Geolocation + `/api/location/reverse` |
+| 🏭 **Regional Warehouse & Dispatch** | Customer orders appear immediately in the owning farmer's **Order & Regional Warehouse Dispatch Requests** with 1-click `Accept & Send to Warehouse` → `Dispatch` → `Delivered` |
+| 💳 **Payment Methods & Pay Now** | Checkout supports **UPI / QR**, **Debit/Credit Card**, **Net Banking**, and **Cash on Delivery (COD)**, plus inline **Pay Now** on unpaid/COD orders |
+| 🔍 **Full Cost Transparency** | Shows **100% Farmer Direct Payout**, **Warehouse → Customer Transport (`₹25` local / `₹49` regional / `₹89` inter-state)**, and **Minimal Platform Maintenance Fee (`2%`, `₹5–₹25`)** |
+| 🌐 **Indian Languages Selector** | Switch between English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা, ગુજરાતી, ਪੰਜਾਬੀ, and ಕನ್ನಡ across all pages |
+| 📈 **Mandi Prices & Reviews** | Filterable mandi table by State, City/Town, Commodity, and Condition, plus customer ratings and reviews |
 
 ---
 
 ## 🛠 Tech Stack
 
-```mermaid
-pie title Tech Stack Distribution
-    "HTML5" : 35
-    "CSS3" : 30
-    "JavaScript" : 35
-```
-
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
-| **Markup** | HTML5 | Semantic structure, SEO-friendly |
-| **Styling** | CSS3 | Custom properties, Grid, Flexbox, responsive |
-| **Logic** | Vanilla JavaScript | DOM manipulation, state management |
-| **Backend** | Node.js + Express + PostgreSQL | Auth, role separation, private inventory, orders, gov pricing |
-| **Frontend Hosting** | Vercel | Static frontend deployment (`vercel.json`) |
-| **Backend Hosting** | Render | Express API Web Service (`render.yaml`) |
+| **Frontend** | HTML5, CSS3, Vanilla JavaScript | Multi-page responsive UI, role guards, i18n, geolocation |
+| **Backend** | Node.js 20+, Express.js | REST API, JWT auth, role checks, transport & gov pricing |
+| **Auth & Security** | `jsonwebtoken`, `bcryptjs`, `cors` | Password hashing, bearer tokens, owner/role authorization |
+| **Database** | PostgreSQL (`pg`) + local JSON fallback | Persistent production storage with auto table creation/migrations |
+| **Frontend Hosting** | Vercel | Static deployment from repo root (`vercel.json`) |
+| **Backend Hosting** | Render | Express Web Service from `backend/` (`render.yaml`) |
 
 ---
 
-## 📄 Pages & Screens
+## 📄 Pages & Role Separation
 
-```mermaid
-flowchart LR
-    A["📱 User Visits Site"] --> B{Has Account?}
-    B -->|No| C["Register<br/>register.html"]
-    B -->|Yes| D["Login<br/>login.html"]
-    C --> D
-    D --> E["🏠 Home<br/>index.html"]
-    
-    E --> F["Browse Products<br/>products.html"]
-    E --> G["View Mandi Prices<br/>mandi-prices.html"]
-    
-    F --> H["Product Detail<br/>products.html?id=X"]
-    H --> I["Add to Cart"]
-    I --> J["🛒 Cart<br/>cart.html"]
-    
-    J --> K["Checkout"]
-    K --> L["📋 Orders<br/>orders.html"]
-    
-    E --> M["👨‍🌾 Farmer Dashboard<br/>dashboard.html"]
-```
-
-| Page | Route | Purpose |
-|------|-------|---------|
-| 🏠 **Home** | `index.html` | Hero, featured products, mandi preview, testimonials |
-| 🔑 **Login** | `login.html` | Email/password auth with demo credentials |
-| 📝 **Register** | `register.html` | Buyer/Farmer role selection |
-| 📦 **Products** | `products.html` | Product grid + detail view with reviews |
-| 🛒 **Cart** | `cart.html` | Cart items, quantity, order summary |
-| 📋 **Orders** | `orders.html` | Order history with status badges |
-| 📊 **Dashboard** | `dashboard.html` | Farmer stats, products table, orders |
-| 📈 **Mandi Prices** | `mandi-prices.html` | Live market prices with filters |
+| Page | Route | Who Can Access | Purpose |
+|------|-------|----------------|---------|
+| 🏠 **Home** | `index.html` | Guests, Customers, Farmers | Guests see `Browse Products` & `Start Selling`; Customers see `Browse Products` & `My Orders`; Farmers see Farmer Portal CTA |
+| 🔑 **Login** | `login.html` | Guests only | Email/password login (auto-redirects if already logged in) |
+| 📝 **Register** | `register.html` | Guests only | Buyer or Farmer registration (auto-redirects if already logged in) |
+| 📦 **Products** | `products.html` | Customers & Guests *(read-only for Farmers)* | Filter by search, category, farmer, and live region; shows seller name, regional warehouse, and gov rate |
+| 🛒 **Cart & Checkout** | `cart.html` | **Customers only** | Delivery area/live location, warehouse transport quote, platform maintenance fee, and payment method selection |
+| 📋 **My Orders** | `orders.html` | **Customers only** | 4-step tracking bar, payment status + inline Pay Now, and full cost transparency breakdown |
+| 📊 **Farmer Dashboard** | `dashboard.html` | **Farmers only** | Stats, Add/Edit/Delete products, Private/Public toggle, regional gov price check, and incoming warehouse dispatch requests |
+| 📈 **Mandi Prices** | `mandi-prices.html` | All users | Regional AGMARKNET rates (`₹/qtl` & `₹/kg`) filtered by live location, state, city, commodity, and condition |
 
 ---
 
@@ -205,61 +125,59 @@ flowchart LR
 
 ```mermaid
 erDiagram
-    User ||--o{ Product : lists
+    User ||--o{ Product : owns
     User ||--o{ Order : places
     User {
         int id PK
         string name
         string email
         string role "farmer | customer"
+        string phone
         string avatar
     }
-    
+
     Product ||--o{ Review : has
     Product {
         int id PK
+        int farmer_id FK
         string name
-        string farmer
         float price
-        string unit "kg | litre | bundle"
-        string category "grains | fruits | vegetables | oils | spices | dairy"
+        string unit "kg | litre | bundle | quintal | dozen"
+        string category
         int stock
-        string description
+        string visibility "private | public"
+        string region_state
+        string region_city
+        string region_area
+        string condition_grade
+        float gov_modal_price
         float rating
-        int reviews
-        string image
     }
-    
+
     Order ||--o{ OrderItem : contains
     Order {
-        string id PK "ORD-2024-001"
-        date date
+        string id PK "ORD-2026-XXXXX"
+        int customer_id FK
         string status "pending | confirmed | shipped | delivered | cancelled"
+        string payment_method "UPI | Card | NetBanking | COD"
+        string payment_status "paid | pending_cod"
+        float farmer_payout
+        float transport_fee
+        float platform_fee
+        string delivery_state
+        string delivery_city
+        string delivery_area
         float total
     }
-    
+
     OrderItem {
+        int id PK
+        string order_id FK
+        int product_id FK
+        int farmer_id FK
         string name
         int qty
         float price
-    }
-    
-    Review {
-        int id PK
-        string author
-        int rating
-        string text
-        date date
-    }
-    
-    MandiPrice {
-        string commodity
-        string market
-        string state
-        float minPrice
-        float maxPrice
-        float modalPrice
-        string trend "up | down | stable"
     }
 ```
 
@@ -267,79 +185,62 @@ erDiagram
 
 ## 🔄 User Flows
 
-### Buyer Flow
+### Customer Flow (Area Pricing → Payment → Tracking)
+1. Open **Products** (`products.html`), click **`📍 Use Live Location`** (or select State/City/Area) to see the serving **Regional Agri-Warehouse** and **Official Gov Area Rate**.
+2. Filter by **Farmer** (`#farmer-filter`), **Category**, or **Search** to see which farmer sells each item and at what price, then **Add to Cart**.
+3. Open **Cart** (`cart.html`), confirm delivery area, review the transparent split (**100% Farmer Payout + Warehouse Transport + Minimal 2% Platform Fee**), pick **UPI / Card / Net Banking / COD**, and click **Pay & Place Order**.
+4. Track progress in **My Orders** (`orders.html`): `1. Placed` → `2. Confirmed by Farmer` → `3. Warehouse Dispatch` → `4. Delivered`.
 
-```mermaid
-sequenceDiagram
-    actor Buyer
-    participant Site as AgriTradeHub
-    participant Cart as Cart
-    participant Orders as Orders
+### Farmer Flow (Gov Benchmark → Private/Public Inventory → Warehouse Dispatch)
+1. Login as a **Farmer** (`dashboard.html`). Buying/cart options are disabled.
+2. In **Add New Product**, detect live location (`📍 Live`) and choose crop **Quality/Condition** to view the official AGMARKNET regional rate before setting a price (or apply it in 1 click).
+3. Save as **`Private (Visible to me only)`** or publish to **`Public`** anytime.
+4. View new orders under **🔔 Order & Regional Warehouse Dispatch Requests**, click **`✅ Accept & Send to Warehouse`**, and update status through **`Dispatch from Warehouse`** → **`Delivered`**.
 
-    Buyer->>Site: Browse products
-    Site->>Buyer: Show product grid
-    Buyer->>Site: Filter/Search products
-    Site->>Buyer: Display filtered results
-    Buyer->>Site: View product details
-    Buyer->>Cart: Add to cart
-    Buyer->>Cart: Adjust quantities
-    Buyer->>Cart: Proceed to checkout
-    Cart->>Orders: Create order
-    Orders->>Buyer: Confirm order
-    Buyer->>Orders: Track order status
+---
+
+## 💻 Getting Started Locally
+
+```bash
+git clone https://github.com/ameydongre10/AgriTradeHub.git
+cd AgriTradeHub/backend
+npm install
+npm test      # Runs 11 API integration tests (auth, privacy, farmer/customer roles, gov pricing, payments)
+npm start     # Starts Express API on http://localhost:5000 (uses local JSON DB when DATABASE_URL is unset)
 ```
 
-### Farmer Flow
-
-```mermaid
-sequenceDiagram
-    actor Farmer
-    participant Auth as Auth
-    participant Dashboard
-    participant Products
-    participant Orders
-
-    Farmer->>Auth: Login as Farmer
-    Auth->>Dashboard: Redirect to dashboard
-    Farmer->>Dashboard: View stats (revenue, orders, ratings)
-    Farmer->>Products: List new product
-    Products->>Dashboard: Product appears in table
-    Farmer->>Dashboard: View incoming orders
-    Farmer->>Orders: Update order status
-    Farmer->>Dashboard: Monitor performance
-```
-
-### Mandi Price Check Flow
-
-```mermaid
-flowchart TD
-    START["🌾 Farmer wants to sell"] --> MP["Open Mandi Prices Page"]
-    MP --> SEARCH["Search commodity"]
-    SEARCH --> FILTER["Filter by state"]
-    FILTER --> COMPARE{"Compare prices"}
-    COMPARE -->|Higher in other mandi| TRANSPORT["Consider transport costs"]
-    COMPARE -->|Best in local mandi| DECIDE["Sell in local market"]
-    TRANSPORT --> DECIDE
-    DECIDE --> LIST["List product on AgriTradeHub"]
-    LIST --> PROFIT["💰 Better profit!"]
-```
-
+Then serve the root folder with any static server (for example `npx serve .` from the repo root); `js/api.js` automatically detects `localhost` / `127.0.0.1` and routes API requests to `http://localhost:5000/api`.
 
 ### Demo Credentials
 
 | Role | Email | Password |
 |------|-------|----------|
-| 👨‍🌾 Farmer | `rajesh@farm.com` | `demo123` |
+| 👨‍🌾 Farmer 1 | `rajesh@farm.com` | `demo123` |
 | 👨‍🌾 Farmer 2 | `anita@farm.com` | `demo123` |
 | 👤 Customer | `priya@buyer.com` | `demo123` |
 
 ---
 
+## 🔧 Environment Variables (`backend/.env`)
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `PORT` | No | Server port (defaults to `5000`) |
+| `JWT_SECRET` | Yes (prod) | Secret key for signing JWT auth tokens |
+| `DATABASE_URL` | Yes (prod) | PostgreSQL connection string (Neon / Render Postgres). Falls back to `backend/data/db.json` locally when unset |
+| `CORS_ORIGIN` | No | Comma-separated extra allowed frontend origins (all `*.vercel.app` and `localhost` origins are already allowed) |
+| `DATA_GOV_API_KEY` | No | Optional free `data.gov.in` API key to fetch live daily AGMARKNET records instead of the built-in AGMARKNET reference dataset |
+
+---
+
 ## 🌐 Deployment (Vercel + Render)
 
-- **Frontend (Vercel):** Deployed from the repository root (`./`, Framework Preset: `Other`, configured by `vercel.json`).
-- **Backend API (Render):** Deployed from `backend/` (`npm install` / `npm start`, health check `/api/health`) at `https://agritradehub-6pr2.onrender.com`.
-- **Database:** PostgreSQL (`DATABASE_URL` environment variable on Render).
+- **Backend API (Render):**
+  - Web Service from `ameydongre10/AgriTradeHub` with **Root Directory:** `backend`, **Build:** `npm install`, **Start:** `npm start`, **Health Check Path:** `/api/health`.
+  - Connected to PostgreSQL via `DATABASE_URL` (tables & initial seed data are created automatically on startup).
+  - Live URL configured in `js/api.js`: `https://agritradehub-6pr2.onrender.com/api`.
+- **Frontend (Vercel):**
+  - Deployed from repo root (`./`), **Framework Preset:** `Other` (`vercel.json`).
 
 ---
 
