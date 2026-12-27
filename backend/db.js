@@ -3,6 +3,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
 const govPricing = require('./govPricing');
+const cropImages = require('./cropImages');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const JSON_DB_PATH = process.env.LOCAL_DB_PATH || path.join(DATA_DIR, 'db.json');
@@ -379,7 +380,15 @@ function hydrateOrderTransparency(order) {
 
 async function initDb() {
   if (!usePostgres) {
-    readJsonDb();
+    const localDb = readJsonDb();
+    let changed = false;
+    for (const p of localDb.products) {
+      if (p.image === cropImages.RICE_IMAGE && !cropImages.isRiceName(p.name)) {
+        p.image = cropImages.resolveProductImage(p.name, p.category);
+        changed = true;
+      }
+    }
+    if (changed) writeJsonDb(localDb);
     return { mode: 'local-json' };
   }
 
@@ -582,6 +591,18 @@ async function initDb() {
          ('ORD-2024-002', $9, $10, $11, 2, $12)`,
         [p1.id, p1.farmer_id, p1.name, p1.price, p2.id, p2.farmer_id, p2.name, p2.price, p3.id, p3.farmer_id, p3.name, p3.price]
       );
+    }
+  }
+
+  // Fix any existing non-rice products (e.g. Wheat) that received the old Rice default image
+  const { rows: existingProdRows } = await pool.query(
+    'SELECT id, name, category, image FROM products WHERE image = $1',
+    [cropImages.RICE_IMAGE]
+  );
+  for (const row of existingProdRows) {
+    if (!cropImages.isRiceName(row.name)) {
+      const fixedImg = cropImages.resolveProductImage(row.name, row.category);
+      await pool.query('UPDATE products SET image = $1 WHERE id = $2', [fixedImg, row.id]);
     }
   }
 

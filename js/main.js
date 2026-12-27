@@ -1300,6 +1300,51 @@ async function fetchFarmerGovBenchmark() {
   }
 }
 
+function resolveClientCropImage(name = '', category = 'others') {
+  const lower = String(name).toLowerCase();
+  const rules = [
+    { keywords: ['wheat', 'gehu', 'atta', 'dalia'], image: 'images/crops/wheat.jpg' },
+    { keywords: ['rice', 'paddy', 'basmati', 'chawal'], image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=300&fit=crop' },
+    { keywords: ['maize', 'corn', 'makka', 'bhutta'], image: 'images/crops/maize.jpg' },
+    { keywords: ['potato', 'aloo', 'batata'], image: 'images/crops/potato.jpg' },
+    { keywords: ['apple', 'seb'], image: 'images/crops/apple.jpg' },
+    { keywords: ['dal', 'lentil', 'pulse', 'chana', 'moong', 'toor', 'arhar', 'urad', 'gram', 'rajma'], image: 'images/crops/pulses.jpg' },
+    { keywords: ['mango', 'alphonso', 'aam'], image: 'https://images.unsplash.com/photo-1553279768-865429fa0078?w=400&h=300&fit=crop' },
+    { keywords: ['tomato', 'tamatar'], image: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400&h=300&fit=crop' },
+    { keywords: ['mustard', 'oil', 'tel'], image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&h=300&fit=crop' },
+    { keywords: ['turmeric', 'haldi', 'spice', 'masala'], image: 'https://images.unsplash.com/photo-1615485500834-bc10199bc727?w=400&h=300&fit=crop' },
+    { keywords: ['milk', 'doodh', 'dairy', 'ghee', 'paneer'], image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=400&h=300&fit=crop' },
+    { keywords: ['honey', 'shahad'], image: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=400&h=300&fit=crop' }
+  ];
+  for (const r of rules) {
+    if (r.keywords.some(kw => lower.includes(kw))) return r.image;
+  }
+  const catDefaults = {
+    grains: 'images/crops/wheat.jpg',
+    fruits: 'images/crops/apple.jpg',
+    vegetables: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&h=300&fit=crop',
+    oils: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&h=300&fit=crop',
+    spices: 'https://images.unsplash.com/photo-1615485500834-bc10199bc727?w=400&h=300&fit=crop',
+    dairy: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=400&h=300&fit=crop',
+    others: 'images/crops/pulses.jpg'
+  };
+  return catDefaults[category] || catDefaults.others;
+}
+
+function updateFarmerImagePreview() {
+  const preview = $('#prod-image-preview');
+  if (!preview) return;
+  const custom = $('#prod-image')?.value.trim();
+  const name = $('#prod-name')?.value.trim() || '';
+  const category = $('#prod-category')?.value || 'others';
+  const resolved = custom || resolveClientCropImage(name, category);
+  const label = custom ? 'Using custom image URL' : `Auto-selected image for ${name || category}`;
+  preview.innerHTML = `
+    <img src="${escapeHtml(resolved)}" alt="Crop preview" style="width:64px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--gray-light);">
+    <span>${escapeHtml(label)}</span>
+  `;
+}
+
 function setupFarmerProductForm() {
   const form = $('#farmer-product-form');
   const cancelBtn = $('#prod-cancel-btn');
@@ -1326,15 +1371,21 @@ function setupFarmerProductForm() {
   checkGovBtn?.addEventListener('click', fetchFarmerGovBenchmark);
   $('#prod-state')?.addEventListener('change', fetchFarmerGovBenchmark);
   $('#prod-condition')?.addEventListener('change', fetchFarmerGovBenchmark);
-  $('#prod-category')?.addEventListener('change', fetchFarmerGovBenchmark);
+  $('#prod-category')?.addEventListener('change', () => {
+    fetchFarmerGovBenchmark();
+    updateFarmerImagePreview();
+  });
 
   let timer = null;
   $('#prod-name')?.addEventListener('input', () => {
+    updateFarmerImagePreview();
     clearTimeout(timer);
     timer = setTimeout(fetchFarmerGovBenchmark, 400);
   });
+  $('#prod-image')?.addEventListener('input', updateFarmerImagePreview);
 
   fetchFarmerGovBenchmark();
+  updateFarmerImagePreview();
 
   if (cancelBtn) {
     cancelBtn.addEventListener('click', resetFarmerProductForm);
@@ -1400,6 +1451,7 @@ function resetFarmerProductForm() {
   $('#product-form-title').textContent = t('dash.add_title', 'Add New Product');
   $('#prod-submit-btn').textContent = t('dash.save_product', 'Save Product');
   $('#prod-cancel-btn').style.display = 'none';
+  updateFarmerImagePreview();
 }
 
 function editFarmerProduct(id) {
@@ -1424,6 +1476,7 @@ function editFarmerProduct(id) {
   $('#add-product')?.scrollIntoView({ behavior: 'smooth' });
   $('#prod-name')?.focus();
   fetchFarmerGovBenchmark();
+  updateFarmerImagePreview();
 }
 
 async function toggleProductVisibility(id) {
@@ -1516,8 +1569,13 @@ function renderDashboardProducts(products) {
     return `
       <tr>
         <td>
-          <strong>${escapeHtml(p.name)}</strong>
-          ${region ? `<br><small style="color:var(--text-light);">📍 ${escapeHtml(region)}</small>` : ''}
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" style="width:48px;height:36px;object-fit:cover;border-radius:6px;flex-shrink:0;">
+            <div>
+              <strong>${escapeHtml(p.name)}</strong>
+              ${region ? `<br><small style="color:var(--text-light);">📍 ${escapeHtml(region)}</small>` : ''}
+            </div>
+          </div>
         </td>
         <td>
           ${formatPrice(p.price)}/${escapeHtml(p.unit)}

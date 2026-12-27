@@ -6,22 +6,13 @@ const bcrypt = require('bcryptjs');
 
 const db = require('./db');
 const govPricing = require('./govPricing');
+const cropImages = require('./cropImages');
 const { signToken, requireAuth, optionalAuth, requireRole } = require('./middleware/auth');
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
 
-const DEFAULT_IMAGES = {
-  grains: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&h=300&fit=crop',
-  fruits: 'https://images.unsplash.com/photo-1553279768-865429fa0078?w=400&h=300&fit=crop',
-  vegetables: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&h=300&fit=crop',
-  oils: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&h=300&fit=crop',
-  spices: 'https://images.unsplash.com/photo-1615485500834-bc10199bc727?w=400&h=300&fit=crop',
-  dairy: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=400&h=300&fit=crop',
-  others: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=400&h=300&fit=crop'
-};
-
-const VALID_CATEGORIES = new Set(Object.keys(DEFAULT_IMAGES));
+const VALID_CATEGORIES = new Set(Object.keys(cropImages.CATEGORY_DEFAULT_IMAGES));
 const VALID_ORDER_STATUSES = new Set(['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled']);
 
 const configuredOrigins = (process.env.CORS_ORIGIN || '')
@@ -58,8 +49,11 @@ function validateProductPayload(body, existing = null) {
   const categoryRaw = String(body.category ?? existing?.category ?? 'others').trim().toLowerCase();
   const category = VALID_CATEGORIES.has(categoryRaw) ? categoryRaw : 'others';
   const description = String(body.description ?? existing?.description ?? '').trim();
-  const imageInput = String(body.image ?? existing?.image ?? '').trim();
-  const image = imageInput || DEFAULT_IMAGES[category] || DEFAULT_IMAGES.others;
+  const rawImageInput = body.image !== undefined ? String(body.image).trim() : String(existing?.image ?? '').trim();
+  const wrongRiceImage = rawImageInput === cropImages.RICE_IMAGE && !cropImages.isRiceName(name);
+  const image = (!rawImageInput || wrongRiceImage)
+    ? cropImages.resolveProductImage(name, category)
+    : rawImageInput;
   const visibility = (body.visibility ?? existing?.visibility ?? 'private') === 'public' ? 'public' : 'private';
   const regionState = govPricing.normalizeState(body.regionState ?? existing?.regionState ?? '');
   const regionCity = String(body.regionCity ?? existing?.regionCity ?? '').trim();

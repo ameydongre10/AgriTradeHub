@@ -65,6 +65,17 @@ async function runTests() {
     assert.equal(created.data.visibility, 'private');
     const secretId = created.data.id;
 
+    // 4b. Adding Wheat without an image URL auto-assigns wheat.jpg (NOT rice)
+    const wheatRes = await api(
+      'POST',
+      '/products',
+      { name: 'Organic Wheat', price: 32, unit: 'kg', category: 'grains', stock: 200 },
+      rajeshToken
+    );
+    assert.equal(wheatRes.status, 201);
+    assert.equal(wheatRes.data.image, 'images/crops/wheat.jpg');
+    await api('DELETE', `/products/${wheatRes.data.id}`, null, rajeshToken);
+
     // 5. Public catalog hides Rajesh's private product from unauthenticated, Anita, and Priya
     const anonProducts = await api('GET', '/products');
     assert.equal(anonProducts.data.some(p => p.id === secretId), false);
