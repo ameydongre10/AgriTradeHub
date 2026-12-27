@@ -22,7 +22,7 @@ const DEFAULT_IMAGES = {
 };
 
 const VALID_CATEGORIES = new Set(Object.keys(DEFAULT_IMAGES));
-const VALID_ORDER_STATUSES = new Set(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']);
+const VALID_ORDER_STATUSES = new Set(['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled']);
 
 const configuredOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')

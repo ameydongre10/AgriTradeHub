@@ -159,7 +159,7 @@ erDiagram
     Order {
         string id PK "ORD-2026-XXXXX"
         int customer_id FK
-        string status "pending | confirmed | shipped | delivered | cancelled"
+        string status "pending | confirmed | shipped | out_for_delivery | delivered | cancelled"
         string payment_method "UPI | Card | NetBanking | COD"
         string payment_status "paid | pending_cod"
         float farmer_payout
@@ -190,7 +190,7 @@ erDiagram
 1. Open **Products** (`products.html`), click **`📍 Use Live Location`** (or select State/City/Area) to see the serving **Regional Agri-Warehouse** and **Official Gov Area Rate**.
 2. Filter by **Farmer** (`#farmer-filter`), **Category**, or **Search** to see which farmer sells each item and at what price, then **Add to Cart**.
 3. Open **Cart** (`cart.html`), confirm delivery area, review the transparent split (**100% Farmer Payout + Warehouse Transport + Minimal 2% Platform Fee**), pick **UPI / Card / Net Banking / COD**, and click **Pay & Place Order**.
-4. Track progress in **My Orders** (`orders.html`): `1. Placed` → `2. Confirmed by Farmer` → `3. Warehouse Dispatch` → `4. Delivered`.
+4. Track progress in **My Orders** (`orders.html`): `1. Placed` → `2. Confirmed` → `3. Shipped` → `4. Out for Delivery` → `5. Delivered`.
 
 ### Farmer Flow (Gov Benchmark → Private/Public Inventory → Warehouse Dispatch)
 1. Login as a **Farmer** (`dashboard.html`). Buying/cart options are disabled.

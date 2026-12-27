@@ -1008,13 +1008,27 @@ async function checkout() {
 }
 
 // ===== ORDERS & TRANSPARENT TRACKING (CUSTOMER) =====
+const ORDER_STATUS_META = {
+  pending: { label: 'Order Placed', msg: 'Waiting for the farmer to accept and send produce to the regional warehouse.' },
+  confirmed: { label: 'Confirmed by Farmer', msg: 'Farmer accepted your order! Produce is moving to the Regional Agri-Warehouse.' },
+  shipped: { label: 'Shipped', msg: 'Dispatched & shipped from the Regional Agri-Warehouse.' },
+  out_for_delivery: { label: 'Out for Delivery', msg: 'Delivery partner is on the way to your address today!' },
+  delivered: { label: 'Delivered', msg: 'Delivered! Thank you for supporting Indian farmers directly.' },
+  cancelled: { label: 'Cancelled', msg: 'This order was cancelled.' }
+};
+
+function formatOrderStatus(status) {
+  return (ORDER_STATUS_META[status] && ORDER_STATUS_META[status].label) || status;
+}
+
 function trackingStepsHtml(status) {
   if (status === 'cancelled') {
     return `<div style="margin:10px 0;padding:8px 12px;border-radius:6px;background:#fbe9e7;color:#c62828;font-size:0.84rem;font-weight:600;">❌ Order Cancelled</div>`;
   }
-  const steps = ['pending', 'confirmed', 'shipped', 'delivered'];
-  const labels = ['1. Placed', '2. Confirmed by Farmer', '3. Warehouse Dispatch', '4. Delivered'];
+  const steps = ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'];
+  const labels = ['1. Placed', '2. Confirmed', '3. Shipped', '4. Out for Delivery', '5. Delivered'];
   const idx = Math.max(0, steps.indexOf(status));
+  const summaryMsg = ORDER_STATUS_META[status]?.msg || '';
   return `
     <div class="tracking-steps">
       ${steps.map((s, i) => {
@@ -1022,6 +1036,7 @@ function trackingStepsHtml(status) {
         return `<div class="track-step ${cls}">${labels[i]}</div>`;
       }).join('')}
     </div>
+    ${summaryMsg ? `<div class="tracking-summary-banner">🚚 ${escapeHtml(summaryMsg)}</div>` : ''}
   `;
 }
 
@@ -1088,7 +1103,7 @@ async function renderOrders() {
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             ${payBadge}
-            <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status.charAt(0).toUpperCase() + o.status.slice(1))}</span>
+            <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(formatOrderStatus(o.status))}</span>
           </div>
         </div>
 
@@ -1549,10 +1564,12 @@ function renderDashboardOrders(orders) {
     const quickAction = isPending
       ? `<button class="btn btn-primary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'confirmed')">✅ Accept &amp; Send to Warehouse</button>`
       : o.status === 'confirmed'
-        ? `<button class="btn btn-secondary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'shipped')">🚚 Dispatch from Warehouse</button>`
+        ? `<button class="btn btn-secondary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'shipped')">📦 Mark Shipped</button>`
         : o.status === 'shipped'
-          ? `<button class="btn btn-primary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'delivered')">🎉 Mark Delivered</button>`
-          : '';
+          ? `<button class="btn btn-secondary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'out_for_delivery')">🚚 Mark Out for Delivery</button>`
+          : o.status === 'out_for_delivery'
+            ? `<button class="btn btn-primary btn-sm" onclick="updateFarmerOrderStatus('${escapeHtml(o.id)}', 'delivered')">🎉 Mark Delivered</button>`
+            : '';
 
     return `
       <div class="order-card" style="margin-bottom:12px;${isPending ? 'border-left:4px solid var(--secondary);' : ''}">
@@ -1564,10 +1581,10 @@ function renderDashboardOrders(orders) {
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${quickAction}
-            <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
+            <span class="order-status status-${escapeHtml(o.status)}">${escapeHtml(formatOrderStatus(o.status))}</span>
             <select onchange="updateFarmerOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:4px 8px;border-radius:6px;border:1px solid var(--gray-light);font-size:0.82rem;">
-              ${['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map(st =>
-                `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`
+              ${['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'].map(st =>
+                `<option value="${st}" ${o.status === st ? 'selected' : ''}>${escapeHtml(formatOrderStatus(st))}</option>`
               ).join('')}
             </select>
           </div>

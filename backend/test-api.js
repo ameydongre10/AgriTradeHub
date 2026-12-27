@@ -132,6 +132,15 @@ async function runTests() {
     assert.equal(rajeshOrders.status, 200);
     assert.equal(rajeshOrders.data.some(o => o.id === orderRes.data.id), true);
 
+    // 8a-3. Farmer progresses order through shipped -> out_for_delivery -> delivered
+    const shipRes = await api('PUT', `/orders/${orderRes.data.id}/status`, { status: 'shipped' }, rajeshToken);
+    assert.equal(shipRes.status, 200);
+    assert.equal(shipRes.data.status, 'shipped');
+
+    const ofdRes = await api('PUT', `/orders/${orderRes.data.id}/status`, { status: 'out_for_delivery' }, rajeshToken);
+    assert.equal(ofdRes.status, 200);
+    assert.equal(ofdRes.data.status, 'out_for_delivery');
+
     // 8b. Customer can pay a pending COD order via UPI
     const payRes = await api('POST', `/orders/${orderRes.data.id}/pay`, { paymentMethod: 'UPI' }, priyaToken);
     assert.equal(payRes.status, 200);
