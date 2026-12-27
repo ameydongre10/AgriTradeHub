@@ -2,7 +2,8 @@
 
 > **Farm-to-Market Digital Marketplace** — Connecting farmers directly with buyers for fair pricing, transparency, and quality produce.
 
-[![GitHub Pages](https://img.shields.io/badge/hosted-on%20GitHub%20Pages-brightgreen)](https://ameydongre10.github.io/AgriTradeHub/)
+[![Vercel](https://img.shields.io/badge/Frontend-Vercel-000000?logo=vercel&logoColor=fff)](https://vercel.com)
+[![Render](https://img.shields.io/badge/Backend-Render-46E3B7?logo=render&logoColor=000)](https://agritradehub-6pr2.onrender.com/api/health)
 [![HTML](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=fff)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![CSS](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=fff)](https://developer.mozilla.org/en-US/docs/Web/CSS)
 [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=000)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
@@ -158,8 +159,9 @@ pie title Tech Stack Distribution
 | **Markup** | HTML5 | Semantic structure, SEO-friendly |
 | **Styling** | CSS3 | Custom properties, Grid, Flexbox, responsive |
 | **Logic** | Vanilla JavaScript | DOM manipulation, state management |
-| **Storage** | localStorage | Cart persistence, auth tokens |
-| **Hosting** | GitHub Pages | Static site deployment |
+| **Backend** | Node.js + Express + PostgreSQL | Auth, role separation, private inventory, orders, gov pricing |
+| **Frontend Hosting** | Vercel | Static frontend deployment (`vercel.json`) |
+| **Backend Hosting** | Render | Express API Web Service (`render.yaml`) |
 
 ---
 
@@ -327,21 +329,17 @@ flowchart TD
 
 | Role | Email | Password |
 |------|-------|----------|
-| 👨‍🌾 Farmer | `rajesh@farm.com` | any password |
-| 👤 Customer | `priya@buyer.com` | any password |
+| 👨‍🌾 Farmer | `rajesh@farm.com` | `demo123` |
+| 👨‍🌾 Farmer 2 | `anita@farm.com` | `demo123` |
+| 👤 Customer | `priya@buyer.com` | `demo123` |
 
 ---
 
-## 🌐 Deployment
+## 🌐 Deployment (Vercel + Render)
 
-The site is deployed on **GitHub Pages**:
-
-
-To deploy your own fork:
-1. Go to repo **Settings → Pages**
-2. Set source to **main branch** (root folder)
-3. Wait 1-2 minutes for build
-4. Access `https://<username>.github.io/AgriTradeHub/`
+- **Frontend (Vercel):** Deployed from the repository root (`./`, Framework Preset: `Other`, configured by `vercel.json`).
+- **Backend API (Render):** Deployed from `backend/` (`npm install` / `npm start`, health check `/api/health`) at `https://agritradehub-6pr2.onrender.com`.
+- **Database:** PostgreSQL (`DATABASE_URL` environment variable on Render).
 
 ---
 

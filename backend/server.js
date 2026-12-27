@@ -36,7 +36,6 @@ app.use(
       if (
         origin.startsWith('http://localhost:') ||
         origin.startsWith('http://127.0.0.1:') ||
-        origin === 'https://ameydongre10.github.io' ||
         origin.endsWith('.vercel.app') ||
         configuredOrigins.includes(origin) ||
         configuredOrigins.includes('*')
