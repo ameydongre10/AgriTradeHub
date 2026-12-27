@@ -80,7 +80,11 @@ function validateProductPayload(body, existing = null) {
   };
 }
 
-// Health check for Render
+// Root & Health check for Render
+app.get('/', (_req, res) => {
+  res.json({ status: 'ok', service: 'agritradehub-api', health: '/api/health' });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'agritradehub-api', timestamp: new Date().toISOString() });
 });

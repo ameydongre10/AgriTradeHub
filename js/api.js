@@ -1,4 +1,4 @@
-const DEFAULT_PROD_API = 'https://agritradehub-api.onrender.com/api';
+const DEFAULT_PROD_API = 'https://agritradehub-6pr2.onrender.com/api';
 
 function resolveApiBase() {
   const override = localStorage.getItem('ath_api_url');
